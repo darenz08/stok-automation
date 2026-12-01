@@ -135,6 +135,7 @@ test.describe("HOME DIGITAL — Full Production-Grade E2E Verification", () => {
 
     const claimUrl = (await adminPage.locator("div.font-mono.text-blue-500").first().textContent())!.trim();
     expect(claimUrl).toContain("/claim/hd_clm_");
+    const claimPath = new URL(claimUrl).pathname;
 
     // Verify stock reservation reduced available from 117 -> 115, reserved = 2
     const afterReserve = await (await adminContext.request.get("/api/admin/products")).json();
@@ -145,7 +146,7 @@ test.describe("HOME DIGITAL — Full Production-Grade E2E Verification", () => {
     // Separate Customer Browser Context opens claim link and redeems
     const customerContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const customerPage = await customerContext.newPage();
-    await customerPage.goto(claimUrl);
+    await customerPage.goto(claimPath);
     await expect(customerPage.getByText("Token Aktif & Stok Direservasi")).toBeVisible();
     await expect(customerPage.getByText("2 Slot Individual")).toBeVisible();
 
@@ -209,7 +210,7 @@ test.describe("HOME DIGITAL — Full Production-Grade E2E Verification", () => {
       data: { reason: "E2E revoke test" },
     });
     const revPage = await customerContext.newPage();
-    await revPage.goto(revTok.claimUrl);
+    await revPage.goto(new URL(revTok.claimUrl).pathname);
     await expect(revPage.getByText("Token Klaim Dibatalkan")).toBeVisible();
 
     // Out-of-stock test: create empty product & verify token generation fails with 409

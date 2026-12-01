@@ -196,17 +196,19 @@ const PROHIBITED_PATTERNS = [
   /session[-_]?token\s*[:=]/i,
   /__Secure-next-auth\.session-token/i,
   /otp\s*[:=]\s*\d{4,8}/i,
+  /otpauth:\/\/totp\//i,
+  /(?:2fa|totp)[-_ ]?(?:secret|code|key)\s*[:=]/i,
 ];
 
 /**
  * Ensures inventory fulfillment payloads do not contain prohibited shared
- * ChatGPT passwords, session cookies, or OTPs.
+ * ChatGPT passwords, 2FA/TOTP secrets, session cookies, or OTPs.
  */
 export function assertAuthorizedFulfillmentPayload(payload: string): void {
   for (const pattern of PROHIBITED_PATTERNS) {
     if (pattern.test(payload)) {
       throw new Error(
-        "Fulfillment payload rejected by compliance policy: shared passwords, session cookies, and OTPs are strictly prohibited. Use official invite links, redemption codes, or authorized activation references."
+        "Ditolak oleh kebijakan kepatuhan: password bersama, kode/secret 2FA, session cookie, dan OTP akun ChatGPT tidak boleh disimpan atau didistribusikan. Gunakan referensi/kode aktivasi resmi dan tautan dukungan."
       );
     }
   }

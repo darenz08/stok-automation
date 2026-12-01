@@ -69,18 +69,20 @@ export const manualInventorySlotSchema = z.object({
   sourceReference: z.string().trim().min(2).max(160),
   entitlementCode: z.string().trim().min(3).max(255),
   fulfillmentPayload: z.string().trim().min(3).max(2000),
-  slotCount: z.coerce.number().int().min(1).max(50).default(1),
+  slotCount: z.coerce.number().int().min(1).max(500).default(1),
+  allowDuplicateReference: z.boolean().default(false),
   expiresAt: z.string().datetime().optional().nullable(),
   internalNotes: z.string().trim().max(1000).optional().default(""),
 });
 
 export const bulkImportPreviewSchema = z.object({
   productId: z.string().uuid(),
-  format: z.enum(["MULTILINE", "CSV", "TXT"]),
-  rawContent: z.string().min(1, "Konten import tidak boleh kosong").max(200000),
+  format: z.enum(["MULTILINE", "PIPE_STRUCTURED", "CSV", "TXT"]),
+  rawContent: z.string().min(1, "Konten import tidak boleh kosong").max(500000),
   defaultSourceReference: z.string().trim().max(160).optional().default("BULK_IMPORT"),
   defaultExpiresAt: z.string().datetime().optional().nullable(),
   internalNotes: z.string().trim().max(1000).optional().default(""),
+  allowDuplicateLines: z.boolean().default(false),
 });
 
 export const bulkInventoryActionSchema = z.object({

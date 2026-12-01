@@ -12,7 +12,11 @@ const nextConfig: NextConfig = {
   ],
   serverExternalPackages: ["argon2", "@prisma/client", "pg"],
   turbopack: {},
-  webpack(config) {
+  webpack(config, { isServer }) {
+    // Resolve the native binary from argon2's installed package on Windows.
+    if (isServer) {
+      config.externals.push({ argon2: "commonjs argon2" });
+    }
     config.resolve.extensionAlias = {
       ".js": [".ts", ".tsx", ".js"],
       ".mjs": [".mts", ".mjs"],

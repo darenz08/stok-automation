@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { getSupportHref } from "@/lib/support-link";
 import {
   ShieldCheck,
   CheckCircle2,
@@ -38,8 +39,31 @@ interface LookupResponse {
     warrantyExpiresAt: string | null;
     activationStatus: string | null;
     activationProof: string | null;
-    fulfillmentItems: Array<{ slotCode: string; payload: string }>;
+    fulfillmentItems: Array<{
+      slotCode: string;
+      payload: string;
+      structured?: {
+        version: "structured_v1";
+        email: string;
+        accessCode: string;
+        supportLink: string;
+        notes: string;
+      };
+    }>;
   };
+}
+
+type ClaimItem = NonNullable<LookupResponse["claimDetails"]>["fulfillmentItems"][number];
+
+function stockFields(data: NonNullable<ClaimItem["structured"]>) {
+  return [
+    { key: "email", label: "Email / Referensi", value: data.email },
+    { key: "code", label: "Kode Aktivasi Resmi", value: data.accessCode },
+    { key: "support", label: "Support Link / Panduan", value: data.supportLink },
+    ...(data.notes
+      ? [{ key: "notes", label: "Keterangan", value: data.notes }]
+      : []),
+  ];
 }
 
 function formatWib(iso: string | null | undefined): string {
@@ -112,8 +136,7 @@ export default function ClaimPortalClient({ rawToken }: { rawToken: string }) {
         body: JSON.stringify({
           token: rawToken,
           idempotencyKey,
-          customerEmail: customerEmail.trim(),
-          customerNote: customerNote.trim(),
+          ...(lookup?.product?.activationMode === "ADMIN_ASSISTED" ? { customerEmail: customerEmail.trim(), customerNote: customerNote.trim() } : {}),
         }),
         cache: "no-store",
       });
@@ -173,6 +196,13 @@ export default function ClaimPortalClient({ rawToken }: { rawToken: string }) {
               <AlertTriangle className="w-10 h-10 text-amber-400 mx-auto" />
               <h2 className="text-lg font-semibold text-white">Gagal Memuat Token</h2>
               <p className="text-sm text-slate-300">{errorMsg}</p>
+              <button
+                type="button"
+                onClick={() => fetchLookup()}
+                className="inline-flex items-center justify-center rounded-lg bg-[#1d6cff] hover:bg-[#1456d4] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+              >
+                Coba Lagi
+              </button>
             </div>
           ) : lookup?.status === "INVALID" ? (
             <div className="py-6 text-center space-y-3">
@@ -261,45 +291,46 @@ export default function ClaimPortalClient({ rawToken }: { rawToken: string }) {
 
               <form onSubmit={handleRedeem} className="space-y-4">
                 {lookup.product.activationMode === "ADMIN_ASSISTED" && (
-                  <div>
-                    <label
-                      htmlFor="customer-email"
-                      className="block text-xs font-semibold uppercase tracking-wide text-slate-300 mb-1.5"
-                    >
-                      Email Akun ChatGPT Anda (Wajib)
-                    </label>
-                    <div className="relative">
-                      <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                  <>
+                    <div>
+                      <label
+                        htmlFor="customer-email"
+                        className="block text-xs font-semibold uppercase tracking-wide text-slate-300 mb-1.5"
+                      >
+                        Email Akun ChatGPT Anda (Wajib)
+                      </label>
+                      <div className="relative">
+                        <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                        <input
+                          id="customer-email"
+                          type="email"
+                          required
+                          value={customerEmail}
+                          onChange={(e) => setCustomerEmail(e.target.value)}
+                          placeholder="nama@email.com"
+                          className="w-full rounded-lg bg-[#071124] border border-slate-700 pl-9 pr-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="customer-note"
+                        className="block text-xs font-semibold uppercase tracking-wide text-slate-300 mb-1.5"
+                      >
+                        Catatan Tambahan (Opsional)
+                      </label>
                       <input
-                        id="customer-email"
-                        type="email"
-                        required
-                        value={customerEmail}
-                        onChange={(e) => setCustomerEmail(e.target.value)}
-                        placeholder="nama@email.com"
-                        className="w-full rounded-lg bg-[#071124] border border-slate-700 pl-9 pr-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+                        id="customer-note"
+                        type="text"
+                        maxLength={250}
+                        value={customerNote}
+                        onChange={(e) => setCustomerNote(e.target.value)}
+                        placeholder="Contoh: Nomor WhatsApp untuk konfirmasi aktivasi"
+                        className="w-full rounded-lg bg-[#071124] border border-slate-700 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
                       />
                     </div>
-                  </div>
+                  </>
                 )}
-
-                <div>
-                  <label
-                    htmlFor="customer-note"
-                    className="block text-xs font-semibold uppercase tracking-wide text-slate-300 mb-1.5"
-                  >
-                    Catatan Tambahan (Opsional)
-                  </label>
-                  <input
-                    id="customer-note"
-                    type="text"
-                    maxLength={250}
-                    value={customerNote}
-                    onChange={(e) => setCustomerNote(e.target.value)}
-                    placeholder="Contoh: Nomor WhatsApp untuk konfirmasi aktivasi"
-                    className="w-full rounded-lg bg-[#071124] border border-slate-700 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
-                  />
-                </div>
 
                 {errorMsg && (
                   <div className="rounded-lg bg-rose-950/60 border border-rose-700/60 px-3.5 py-2.5 text-xs text-rose-200">
@@ -313,7 +344,7 @@ export default function ClaimPortalClient({ rawToken }: { rawToken: string }) {
                   className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#1d6cff] hover:bg-[#1456d4] disabled:opacity-60 text-white font-semibold py-3 px-4 text-sm transition cursor-pointer"
                 >
                   {submitting ? (
-                    <>
+                   <>
                       <Loader2 className="w-4 h-4 animate-spin" />
                       Memproses Klaim...
                     </>
@@ -389,34 +420,87 @@ export default function ClaimPortalClient({ rawToken }: { rawToken: string }) {
                   <div className="text-xs font-semibold uppercase tracking-wide text-blue-300">
                     Detail Hak Akses Resmi Anda
                   </div>
+                  <button type="button" className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-white"
+                    onClick={() => copyText("all", lookup.claimDetails!.fulfillmentItems.map((item) =>
+                      item.structured ? stockFields(item.structured).map((field) => field.label + ": " + field.value).join("\n") : item.payload
+                    ).join("\n\n"))}>
+                    {copiedKey === "all" ? "Disalin" : "Salin Semua Data"}
+                  </button>
                   {lookup.claimDetails.fulfillmentItems.map((item) => (
                     <div
                       key={item.slotCode}
-                      className="rounded-xl bg-[#071124] border border-blue-900/50 p-3.5 flex items-center justify-between gap-3"
+                      className="rounded-xl bg-[#071124] border border-blue-900/50 p-3.5 space-y-2.5"
                     >
-                      <div className="min-w-0">
-                        <div className="text-[11px] text-slate-400 font-mono">{item.slotCode}</div>
-                        <div className="mt-0.5 text-sm font-mono text-white break-all">
-                          {item.payload}
-                        </div>
+                      <div className="text-[11px] text-slate-400 font-mono">
+                        Slot ID: {item.slotCode}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => copyText(item.slotCode, item.payload)}
-                        className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs text-slate-200 cursor-pointer"
-                      >
-                        {copiedKey === item.slotCode ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-emerald-400" />
-                            Disalin
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" />
-                            Salin
-                          </>
-                        )}
-                      </button>
+
+                      {item.structured ? (
+                        <div className="space-y-2">
+                          {stockFields(item.structured).map((field) => {
+                            const copyId = `${item.slotCode}-${field.key}`;
+                            const href = field.key === "support" ? getSupportHref(field.value) : undefined;
+                            return (
+                              <div
+                                key={copyId}
+                                className="rounded-lg bg-[#0d1a33] border border-slate-800 px-3 py-2 flex items-center justify-between gap-3"
+                              >
+                                <div className="min-w-0">
+                                  <div className="text-[11px] text-slate-400">{field.label}</div>
+                                  <div className="mt-0.5 text-xs sm:text-sm font-mono text-white break-all">
+                                    {field.value}
+                                    {href?.startsWith("https://") && (
+                                      <a href={href} target="_blank" rel="noopener noreferrer" className="ml-2 text-blue-300 underline">
+                                        Buka Panduan
+                                      </a>
+                                    )}
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => copyText(copyId, field.value)}
+                                  className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 text-xs text-slate-200 cursor-pointer"
+                                >
+                                  {copiedKey === copyId ? (
+                                   <>
+                                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                      Disalin
+                                    </>
+                                  ) : (
+                                   <>
+                                      <Copy className="w-3.5 h-3.5" />
+                                      Salin
+                                    </>
+                                  )}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="text-sm font-mono text-white break-all">
+                            {item.payload}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => copyText(item.slotCode, item.payload)}
+                            className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs text-slate-200 cursor-pointer"
+                          >
+                            {copiedKey === item.slotCode ? (
+                             <>
+                                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                Disalin
+                              </>
+                            ) : (
+                             <>
+                                <Copy className="w-3.5 h-3.5" />
+                                Salin
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

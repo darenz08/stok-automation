@@ -2,22 +2,79 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ShieldCheck, KeyRound, ArrowRight, CheckCircle2 } from "lucide-react";
+import { ShieldCheck, KeyRound, ArrowRight, CheckCircle2, Loader2, AlertCircle } from "lucide-react";
+
+function extractClaimToken(rawInput: string): string {
+  const trimmed = rawInput.trim();
+  // If customer pasted a full claim URL like http://.../claim/hd_clm_xxx, extract the token segment
+  const urlMatch = trimmed.match(/\/claim\/([A-Za-z0-9_-]+)/i);
+  if (urlMatch?.[1]) {
+    return urlMatch[1];
+  }
+  return trimmed;
+}
 
 export default function HomeLandingPage() {
   const router = useRouter();
   const [tokenInput, setTokenInput] = useState("");
   const [error, setError] = useState("");
+  const [checking, setChecking] = useState(false);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const cleaned = tokenInput.trim();
-    if (cleaned.length < 16) {
-      setError("Masukkan token klaim valid yang diberikan oleh admin HOME DIGITAL.");
+    if (checking) return;
+
+    const extracted = extractClaimToken(tokenInput);
+    if (!extracted) {
+      setError("Masukkan token klaim (hd_clm_...) atau paste tautan klaim dari admin HOME DIGITAL.");
       return;
     }
+
+    if (/^(TG-VERIFIED-|PAY-|WARRANTY-)/i.test(extracted)) {
+      setError(
+        "Yang Anda masukkan adalah Referensi Pembayaran, bukan Token Klaim. Masukkan token yang diawali hd_clm_... atau paste langsung tautan klaim dari admin."
+      );
+      return;
+    }
+
+    if (extracted.length < 16) {
+      setError("Format token klaim tidak valid. Token klaim resmi diawali dengan hd_clm_...");
+      return;
+    }
+
+    setChecking(true);
     setError("");
-    router.push(`/claim/${encodeURIComponent(cleaned)}`);
+    try {
+      // Read-only pre-check (never mutates stock/reservation) so errors are shown immediately
+      const res = await fetch("/api/claim/lookup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: extracted }),
+        cache: "no-store",
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) {
+        setError(
+          data?.error?.message ||
+            "Server sedang mengalami gangguan saat memeriksa token. Silakan coba lagi beberapa saat."
+        );
+        setChecking(false);
+        return;
+      }
+
+      if (data.status === "INVALID") {
+        setError(
+          "Token klaim tidak ditemukan. Pastikan Anda menyalin seluruh token (hd_clm_...) atau tautan klaim dengan benar."
+        );
+        setChecking(false);
+        return;
+      }
+
+      router.push(`/claim/${encodeURIComponent(extracted)}`);
+    } catch {
+      setError("Tidak dapat terhubung ke server. Periksa koneksi internet Anda lalu coba lagi.");
+      setChecking(false);
+    }
   }
 
   return (
@@ -51,8 +108,8 @@ export default function HomeLandingPage() {
               Klaim Akses ChatGPT Anda
             </h1>
             <p className="mt-2.5 text-sm text-slate-300 leading-relaxed">
-              Masukkan token klaim rahasia atau buka langsung tautan klaim yang telah dikirimkan oleh
-              administrator HOME DIGITAL setelah verifikasi pembayaran Anda.
+              Masukkan token klaim rahasia (<code>hd_clm_...</code>) atau paste langsung tautan klaim
+              yang telah dikirimkan oleh administrator HOME DIGITAL setelah verifikasi pembayaran Anda.
             </p>
 
             <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -61,27 +118,49 @@ export default function HomeLandingPage() {
                   htmlFor="claim-token-input"
                   className="block text-xs font-semibold uppercase tracking-wide text-slate-300 mb-1.5"
                 >
-                  Token Klaim
+                  Token Klaim atau Tautan Klaim
                 </label>
                 <input
                   id="claim-token-input"
                   type="text"
                   value={tokenInput}
-                  onChange={(e) => setTokenInput(e.target.value)}
-                  placeholder="hd_clm_..."
+                  disabled={checking}
+                  onChange={(e) => {
+                    setTokenInput(e.target.value);
+                    if (error) setError("");
+                  }}
+                  placeholder="hd_clm_... atau https://.../claim/hd_clm_..."
                   autoComplete="off"
                   spellCheck={false}
-                  className="w-full rounded-lg bg-[#071124] border border-slate-700 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                  className="w-full rounded-lg bg-[#071124] border border-slate-700 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30 disabled:opacity-60"
                 />
-                {error && <p className="mt-1.5 text-xs text-rose-400">{error}</p>}
+                {error && (
+                  <div
+                    role="alert"
+                    className="mt-2 flex items-start gap-2 rounded-lg bg-rose-950/60 border border-rose-700/60 px-3 py-2 text-xs text-rose-200"
+                  >
+                    <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                    <span>{error}</span>
+                  </div>
+                )}
               </div>
 
               <button
                 type="submit"
-                className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#1d6cff] hover:bg-[#1456d4] text-white font-semibold py-2.5 px-4 text-sm transition cursor-pointer"
+                disabled={checking}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#1d6cff] hover:bg-[#1456d4] disabled:opacity-60 text-white font-semibold py-2.5 px-4 text-sm transition cursor-pointer"
               >
-                Lanjutkan ke Halaman Klaim
-                <ArrowRight className="w-4 h-4" />
+                {checking ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Memeriksa Token Klaim...
+                  </>
+                ) : (
+                  <>
+                    Lanjutkan ke Halaman Klaim
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
               </button>
             </form>
 

@@ -8,8 +8,8 @@
     "packages/*"
   ],
   "scripts": {
-    "dev:web": "npm --workspace=@home-digital/web run dev",
-    "dev:bot": "npm --workspace=@home-digital/telegram-bot run dev",
+    "dev:web": "node scripts/local-dev.mjs web",
+    "dev:bot": "node scripts/local-dev.mjs telegram-bot",
     "build": "npm --workspace=@home-digital/database run generate && npm --workspace=@home-digital/web run build && npm --workspace=@home-digital/telegram-bot run build",
     "typecheck": "npm --workspace=@home-digital/config run typecheck && npm --workspace=@home-digital/security run typecheck && npm --workspace=@home-digital/validation run typecheck && npm --workspace=@home-digital/database run typecheck && npm --workspace=@home-digital/core run typecheck && npm --workspace=@home-digital/web run typecheck && npm --workspace=@home-digital/telegram-bot run typecheck",
     "lint": "npm --workspace=@home-digital/web run lint",

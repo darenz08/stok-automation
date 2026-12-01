@@ -160,16 +160,18 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
     entitlementCode: "",
     fulfillmentPayload: "",
     slotCount: 1,
+    allowDuplicateReference: false,
     expiresAt: "",
     internalNotes: "",
   });
 
   const [importForm, setImportForm] = useState({
     productId: "",
-    format: "MULTILINE" as "MULTILINE" | "CSV" | "TXT",
+    format: "MULTILINE" as "MULTILINE" | "PIPE_STRUCTURED" | "CSV" | "TXT",
     rawContent: "",
     defaultSourceReference: "BATCH_IMPORT",
     internalNotes: "",
+    allowDuplicateLines: false,
   });
   const [importPreview, setImportPreview] = useState<any>(null);
 
@@ -632,7 +634,7 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
                   onChange={(e) => setNewProduct({ ...newProduct, activationMode: e.target.value })}
                 >
                   <option value="ADMIN_ASSISTED">ADMIN_ASSISTED (Undangan Resmi via Admin)</option>
-                  <option value="SELF_SERVICE">SELF_SERVICE (Kode/Tautan Penukaran Resmi)</option>
+                  <option value="SELF_SERVICE">SELF_SERVICE (Direct Claim — Kode/Tautan Penukaran Resmi)</option>
                 </select>
                 <textarea
                   className="hd-input min-h-20"
@@ -751,9 +753,9 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
                     <input
                       type="number"
                       min={1}
-                      max={50}
+                      max={500}
                       className="hd-input"
-                      placeholder="Jumlah Slot Sah"
+                      placeholder="Jumlah Slot Sah (1-500)"
                       value={manualSlot.slotCount}
                       onChange={(e) =>
                         setManualSlot({ ...manualSlot, slotCount: Number(e.target.value) })
@@ -794,6 +796,16 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
                       }
                     />
                   </div>
+                  <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                    <input
+                      type="checkbox"
+                      checked={manualSlot.allowDuplicateReference}
+                      onChange={(e) =>
+                        setManualSlot({ ...manualSlot, allowDuplicateReference: e.target.checked })
+                      }
+                    />
+                    <span>Izinkan referensi sama dengan batch sebelumnya (setiap slot tetap ID unik)</span>
+                  </label>
                   <button type="submit" className="hd-btn-primary w-full">
                     Tambah Stok Manual
                   </button>
@@ -820,17 +832,30 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
                         setImportForm({ ...importForm, format: e.target.value as any })
                       }
                     >
-                      <option value="MULTILINE">MULTILINE (CODE | PAYLOAD | SOURCE)</option>
+                      <option value="MULTILINE">MULTILINE (Otomatis deteksi | terstruktur)</option>
+                      <option value="PIPE_STRUCTURED">TERSTRUKTUR (Email | Kode Aktivasi | Link atau teks panduan | Keterangan)</option>
                       <option value="CSV">CSV (code,payload,source,expiresAt)</option>
                       <option value="TXT">TXT (1 baris = 1 hak akses)</option>
                     </select>
                   </div>
                   <textarea
                     className="hd-input min-h-28 font-mono text-xs"
-                    placeholder={"VCH-001 | https://official.example/redeem/001 | PO-NOV\nVCH-002 | https://official.example/redeem/002 | PO-NOV"}
+                    placeholder={"member1@domain.id | INVITE-CODE-001 | https://support.homedigital.id/guide | Paket 1 Bulan\nmember2@domain.id | INVITE-CODE-002 | Buka menu Aktivasi"}
                     value={importForm.rawContent}
                     onChange={(e) => setImportForm({ ...importForm, rawContent: e.target.value })}
                   />
+                  <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                    <input
+                      type="checkbox"
+                      checked={importForm.allowDuplicateLines}
+                      onChange={(e) =>
+                        setImportForm({ ...importForm, allowDuplicateLines: e.target.checked })
+                      }
+                    />
+                    <span>
+                      Izinkan baris duplikat (setiap baris dihitung 1 slot individual dengan ID unik)
+                    </span>
+                  </label>
                   <div className="flex gap-2">
                     <button
                       type="button"
@@ -859,9 +884,12 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
                       {importPreview.rows.map((r: any) => (
                         <div key={r.lineNumber} className="flex justify-between gap-2">
                           <span className="font-mono truncate">
-                            L{r.lineNumber}: {r.entitlementCode}
+                            L{r.lineNumber}:{" "}
+                            {r.structured
+                              ? `${r.structured.email} | ${r.structured.accessCode} | ${r.structured.supportLink}${r.structured.notes ? ` | ${r.structured.notes}` : ""}`
+                              : r.entitlementCode}
                           </span>
-                          <span className={r.valid ? "text-emerald-500" : "text-rose-500"}>
+                          <span className={r.valid ? "text-emerald-500 shrink-0" : "text-rose-500 shrink-0"}>
                             {r.valid ? "VALID" : r.errors.join(", ")}
                           </span>
                         </div>

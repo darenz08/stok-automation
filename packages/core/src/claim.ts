@@ -19,6 +19,19 @@ import {
 import { AppError } from "./errors.js";
 import { recordAuditLog } from "./audit.js";
 import { enqueueNotification } from "./notification.js";
+import { tryParseStructuredPayload, StructuredFulfillmentData } from "./inventory.js";
+
+export interface DecryptedFulfillmentItem {
+  slotCode: string;
+  payload: string;
+  structured?: StructuredFulfillmentData;
+}
+
+function buildFulfillmentItem(slotCode: string, encryptedPayload: string): DecryptedFulfillmentItem {
+  const plaintext = decryptSensitive(encryptedPayload);
+  const structured = tryParseStructuredPayload(plaintext);
+  return structured ? { slotCode, payload: plaintext, structured } : { slotCode, payload: plaintext };
+}
 
 function generateClaimReference(): string {
   const datePart = new Date().toISOString().slice(2, 10).replace(/-/g, "");
@@ -51,7 +64,7 @@ export interface ClaimLookupResponse {
     warrantyExpiresAt: string | null;
     activationStatus: ActivationRequestStatus | null;
     activationProof: string | null;
-    fulfillmentItems: Array<{ slotCode: string; payload: string }>;
+    fulfillmentItems: DecryptedFulfillmentItem[];
   };
 }
 
@@ -105,10 +118,12 @@ export async function lookupClaimToken(
     if (receipt && receipt.claimId === token.claimTransaction.id && receipt.tokenHash === tokenHash) {
       const fulfillmentItems =
         token.product.activationMode === ActivationMode.SELF_SERVICE
-          ? token.claimTransaction.slots.map((cs) => ({
-              slotCode: cs.inventorySlot.slotCode,
-              payload: decryptSensitive(cs.inventorySlot.fulfillmentPayloadEncrypted),
-            }))
+          ? token.claimTransaction.slots.map((cs) =>
+              buildFulfillmentItem(
+                cs.inventorySlot.slotCode,
+                cs.inventorySlot.fulfillmentPayloadEncrypted
+              )
+            )
           : [];
 
       return {
@@ -372,10 +387,12 @@ export async function redeemClaimToken(input: {
 
   const fulfillmentItems =
     product.activationMode === ActivationMode.SELF_SERVICE
-      ? claimTx.slots.map((cs) => ({
-          slotCode: cs.inventorySlot.slotCode,
-          payload: decryptSensitive(cs.inventorySlot.fulfillmentPayloadEncrypted),
-        }))
+      ? claimTx.slots.map((cs) =>
+          buildFulfillmentItem(
+            cs.inventorySlot.slotCode,
+            cs.inventorySlot.fulfillmentPayloadEncrypted
+          )
+        )
       : [];
 
   return {

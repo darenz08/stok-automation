@@ -380,4 +380,73 @@ describe("HOME DIGITAL — Core Integration & Transaction Safety Suite", () => {
     expect(csv).not.toContain("v1:");
     expect(csv).not.toMatch(/hd_clm_[A-Za-z0-9_-]{20,}/);
   });
+
+  it("7. Parses structured '|' lines with whitespace trimming, optional notes, line-numbered errors, 2FA/password rejection, and decrypted structured customer fields", async () => {
+    const rawStructured = [
+      `  team.seat.${TEST_RUN_ID.toLowerCase()}@homedigital.id  |  INVITE-CODE-001  |  https://support.homedigital.id/guide  |  Paket 1 Bulan  `,
+      `team.seat.${TEST_RUN_ID.toLowerCase()}@homedigital.id | INVITE-CODE-002 | https://support.homedigital.id/guide`,
+      `broken@homedigital.id | ONLY_TWO_COLS`,
+      `otp@homedigital.id | INVITE-CODE-003 | 123456 | Should reject 6-digit OTP`,
+      `pw@homedigital.id | password: leaked123 | https://support.homedigital.id/guide`,
+    ].join("\n");
+
+    const preview = await previewInventoryImport({
+      productId: selfServiceProductId,
+      format: "PIPE_STRUCTURED",
+      rawContent: rawStructured,
+      allowDuplicateLines: true,
+    });
+
+    expect(preview.summary.totalLines).toBe(5);
+    expect(preview.summary.validCount).toBe(2);
+    expect(preview.summary.invalidCount).toBe(3);
+
+    // Line 1 auto-trimmed & parsed into 4 structured fields
+    expect(preview.rows[0]?.structured).toEqual({
+      version: "structured_v1",
+      email: `team.seat.${TEST_RUN_ID.toLowerCase()}@homedigital.id`,
+      accessCode: "INVITE-CODE-001",
+      supportLink: "https://support.homedigital.id/guide",
+      notes: "Paket 1 Bulan",
+    });
+
+    // Line 2 optional notes empty string
+    expect(preview.rows[1]?.structured?.notes).toBe("");
+
+    // Exact line numbers reported for invalid lines 3, 4, 5
+    expect(preview.rows[2]?.errors.join(" ")).toContain("Baris 3");
+    expect(preview.rows[3]?.errors.join(" ")).toContain("Baris 4");
+    expect(preview.rows[4]?.errors.join(" ")).toContain("Baris 5");
+
+    const committed = await commitInventoryImport(
+      {
+        productId: selfServiceProductId,
+        format: "PIPE_STRUCTURED",
+        rawContent: rawStructured,
+        allowDuplicateLines: true,
+      },
+      adminActor
+    );
+    expect(committed.importedCount).toBe(2);
+
+    // Verify encrypted at rest and decrypted into structured fields on customer claim
+    const tok = await generateSingleClaimToken(
+      {
+        productId: selfServiceProductId,
+        slotCount: 1,
+        ttlHours: 24,
+        verifiedPaymentRef: `PAY-STRUCT-${TEST_RUN_ID}`,
+      },
+      adminActor
+    );
+
+    const redeemed = await redeemClaimToken({
+      rawToken: tok.rawToken,
+      idempotencyKey: `struct-claim-${TEST_RUN_ID}`,
+      ipAddress: "127.0.0.1",
+    });
+    const item = redeemed.claim.fulfillmentItems[0];
+    expect(item?.structured?.email).toBe(`team.seat.${TEST_RUN_ID.toLowerCase()}@homedigital.id`);
+    expect(item?.structured?.supportLink).toBe("https://support.homedigital.id/guide");
+  });
 });
