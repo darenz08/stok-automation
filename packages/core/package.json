@@ -1,0 +1,20 @@
+{
+  "name": "@home-digital/core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@home-digital/config": "*",
+    "@home-digital/database": "*",
+    "@home-digital/security": "*",
+    "@home-digital/validation": "*"
+  }
+}

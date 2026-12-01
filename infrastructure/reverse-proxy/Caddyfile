@@ -1,0 +1,12 @@
+# HOME DIGITAL — ChatGPT Claim Center (Caddy Reverse Proxy Template)
+claim.yourdomain.com {
+    encode gzip zstd
+    header {
+        Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+        X-Frame-Options "DENY"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "no-referrer"
+        -Server
+    }
+    reverse_proxy 127.0.0.1:3100
+}

@@ -1,0 +1,93 @@
+name: home-digital-claim-center
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: hd_claim_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-home_digital_claim}
+      POSTGRES_USER: ${POSTGRES_USER:-hd_claim_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hd_claim_dev_password_2026}
+      TZ: UTC
+    ports:
+      - "127.0.0.1:5439:5432"
+    volumes:
+      - hd_claim_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hd_claim_user} -d ${POSTGRES_DB:-home_digital_claim}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - hd_claim_net
+
+  web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.web
+    container_name: hd_claim_web
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 3100
+      DATABASE_URL: postgresql://${POSTGRES_USER:-hd_claim_user}:${POSTGRES_PASSWORD:-hd_claim_dev_password_2026}@postgres:5432/${POSTGRES_DB:-home_digital_claim}?schema=public
+    ports:
+      - "127.0.0.1:3100:3100"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3100/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    stop_grace_period: 20s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    networks:
+      - hd_claim_net
+
+  telegram-bot:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.bot
+    container_name: hd_claim_bot
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-hd_claim_user}:${POSTGRES_PASSWORD:-hd_claim_dev_password_2026}@postgres:5432/${POSTGRES_DB:-home_digital_claim}?schema=public
+    stop_grace_period: 15s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    networks:
+      - hd_claim_net
+
+volumes:
+  hd_claim_pgdata:
+    name: hd_claim_pgdata
+
+networks:
+  hd_claim_net:
+    name: hd_claim_net
+    driver: bridge

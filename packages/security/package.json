@@ -1,0 +1,19 @@
+{
+  "name": "@home-digital/security",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@home-digital/config": "*",
+    "argon2": "^0.45.2",
+    "otpauth": "^9.3.6"
+  }
+}

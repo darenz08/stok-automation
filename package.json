@@ -1,0 +1,43 @@
+{
+  "name": "home-digital-chatgpt-claim-center",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HOME DIGITAL — ChatGPT Claim Center (Production-oriented digital entitlement inventory & claim system)",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "npm --workspace=@home-digital/web run dev",
+    "dev:bot": "npm --workspace=@home-digital/telegram-bot run dev",
+    "build": "npm --workspace=@home-digital/database run generate && npm --workspace=@home-digital/web run build && npm --workspace=@home-digital/telegram-bot run build",
+    "typecheck": "npm --workspace=@home-digital/config run typecheck && npm --workspace=@home-digital/security run typecheck && npm --workspace=@home-digital/validation run typecheck && npm --workspace=@home-digital/database run typecheck && npm --workspace=@home-digital/core run typecheck && npm --workspace=@home-digital/web run typecheck && npm --workspace=@home-digital/telegram-bot run typecheck",
+    "lint": "npm --workspace=@home-digital/web run lint",
+    "db:generate": "npm --workspace=@home-digital/database run generate",
+    "db:migrate:dev": "npm --workspace=@home-digital/database run migrate:dev",
+    "db:migrate:deploy": "npm --workspace=@home-digital/database run migrate:deploy",
+    "db:push": "npm --workspace=@home-digital/database run push",
+    "db:seed": "npm --workspace=@home-digital/database run seed",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "security:scan": "node scripts/secret-scan.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "@types/node": "^22.15.0",
+    "tsx": "^4.19.3",
+    "typescript": "5.9.3",
+    "vitest": "^3.2.4"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "@prisma/client@6.19.3": true,
+    "prisma@6.19.3": true,
+    "argon2@0.45.2": true,
+    "@prisma/engines@6.19.3": true
+  }
+}

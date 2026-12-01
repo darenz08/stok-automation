@@ -1,0 +1,61 @@
+name: CI — HOME DIGITAL ChatGPT Claim Center
+
+on:
+  push:
+    branches: [main, staging]
+  pull_request:
+    branches: [main, staging]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: home_digital_claim_test
+          POSTGRES_USER: hd_test
+          POSTGRES_PASSWORD: hd_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://hd_test:hd_test_password@localhost:5432/home_digital_claim_test?schema=public
+      ENCRYPTION_KEY_HEX: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      SESSION_SECRET: ci_test_session_secret_at_least_32_characters_long
+      RECEIPT_SECRET: ci_test_receipt_secret_at_least_32_characters_long
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci || npm install
+
+      - name: Secret scan
+        run: npm run security:scan
+
+      - name: Generate Prisma client & push schema
+        run: |
+          npm run db:generate
+          npm run db:push
+          npm run db:seed
+
+      - name: Typecheck all workspaces
+        run: npm run typecheck
+
+      - name: Run unit & integration tests (Vitest)
+        run: npm test
+
+      - name: Build web & telegram bot
+        run: npm run build
