@@ -61,6 +61,7 @@ services:
       - hd_claim_net
 
   telegram-bot:
+    profiles: [telegram]
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile.bot

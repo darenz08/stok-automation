@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createServer } from "node:net";
 import { once } from "node:events";
+import { config } from "dotenv";
 
 const service = process.argv[2];
 if (!["web", "telegram-bot"].includes(service)) throw new Error("Layanan tidak dikenal.");
@@ -43,6 +44,13 @@ async function shouldStartWeb() {
 }
 
 async function run() {
+  if (service === "telegram-bot") {
+    config({ quiet: true });
+    if (process.env.TELEGRAM_BOT_ENABLED !== "true" || !process.env.TELEGRAM_BOT_TOKEN) {
+      console.log("Telegram nonaktif. Gunakan dashboard /admin.");
+      return;
+    }
+  }
   const guard = createServer((socket) => socket.end());
   try {
     if (process.platform === "win32") {

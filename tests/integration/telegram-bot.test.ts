@@ -97,7 +97,7 @@ describe("Telegram Admin Bot — Mocked Local Integration Suite", () => {
     await prisma.$disconnect();
   });
 
-  function makeCallbackUpdate(userId: bigint, data: string) {
+  function makeCallbackUpdate(userId: bigint, data: string, messageId = 10) {
     updateSeq += 1;
     return {
       update_id: updateSeq,
@@ -107,7 +107,7 @@ describe("Telegram Admin Bot — Mocked Local Integration Suite", () => {
         chat_instance: "mock_instance",
         data,
         message: {
-          message_id: 10,
+          message_id: messageId,
           date: Math.floor(Date.now() / 1000),
           chat: { id: Number(userId), type: "private" as const, first_name: "Admin" },
           text: "Menu",
@@ -148,7 +148,7 @@ describe("Telegram Admin Bot — Mocked Local Integration Suite", () => {
     expect(sentMessages).toHaveLength(0);
   });
 
-  it("handles Cek Stok, Generate Token, Revoke Token, and Outbox Notification dispatch using shared backend", async () => {
+  it("handles Cek Stok, Generate Token, Revoke Token, with the Telegram outbox disabled", async () => {
     // 1. Cek Stok
     sentMessages = [];
     await bot.handleUpdate(makeCallbackUpdate(AUTHORIZED_TG_ID, "menu:check_stock"));
@@ -182,24 +182,18 @@ describe("Telegram Admin Bot — Mocked Local Integration Suite", () => {
     expect(String(revokeMsg?.payload.text)).toContain("Token dibatalkan");
     expect(String(revokeMsg?.payload.text)).toContain("1 slot dikembalikan");
 
-    // 4. Outbox notification delivery via mocked sender
-    const delivered: Array<{ chatId: string; text: string }> = [];
-    await prisma.notificationOutbox.updateMany({
+    // Website-only operations create no Telegram work, even for an admin with a chat ID.
+    expect(await prisma.notificationOutbox.count({
       where: { dedupeKey: `token-created-${createdToken.id}` },
-      data: { targetChatId: AUTHORIZED_TG_ID.toString() },
-    });
-    const res = await dispatchPendingNotifications(async (chatId, text) => {
-      delivered.push({ chatId, text });
-    });
-    expect(res.sent).toBeGreaterThanOrEqual(1);
-    expect(delivered.some((d) => d.text.includes("Claim Token Dibuat"))).toBe(true);
+    })).toBe(0);
+    const result = await dispatchPendingNotifications(async () => { throw new Error("Unexpected dispatch"); });
+    expect(result).toEqual({ sent: 0, failed: 0, skipped: 0 });
   });
 
   it("supports Duplicate Stock Support via Telegram (10 identical multiline refs, 100-slot single ref, preview, compliance guard, and exact 1-slot customer claim)", async () => {
-    // A. Multiline 10 identical email references + 1 prohibited password line with duplicate toggle ON
+    // A. Multiline 10 identical email references + 1 prohibited password line with duplicate support
     sentMessages = [];
     await bot.handleUpdate(makeCallbackUpdate(AUTHORIZED_TG_ID, `stk_prod:${productId}`));
-    await bot.handleUpdate(makeCallbackUpdate(AUTHORIZED_TG_ID, "stk_toggle_dup"));
     await bot.handleUpdate(makeCallbackUpdate(AUTHORIZED_TG_ID, "stk_mode:multiline"));
 
     const identicalLines = [
@@ -224,15 +218,15 @@ describe("Telegram Admin Bot — Mocked Local Integration Suite", () => {
     expect(String(previewMsg?.payload.text)).toContain("Valid (akan disimpan): <b>10 slot</b>");
     expect(String(previewMsg?.payload.text)).toContain("Tidak Valid / Ditolak: <b>1</b>");
 
+    const previewMessageId = sentMessages.indexOf(previewMsg!) + 1;
     sentMessages = [];
-    await bot.handleUpdate(makeCallbackUpdate(AUTHORIZED_TG_ID, "stk_confirm:multiline"));
+    await bot.handleUpdate(makeCallbackUpdate(AUTHORIZED_TG_ID, "stk_confirm:multiline", previewMessageId));
     const commitMsg = sentMessages.find((m) => m.method === "editMessageText");
     expect(String(commitMsg?.payload.text)).toContain("10 slot stok berhasil disimpan");
 
-    // B. Single reference + 100 slots shortcut (no retyping) with duplicate batch toggle ON
+    // B. Single reference + 100 slots shortcut (no retyping)
     sentMessages = [];
     await bot.handleUpdate(makeCallbackUpdate(AUTHORIZED_TG_ID, `stk_prod:${productId}`));
-    await bot.handleUpdate(makeCallbackUpdate(AUTHORIZED_TG_ID, "stk_toggle_dup"));
     await bot.handleUpdate(makeCallbackUpdate(AUTHORIZED_TG_ID, "stk_mode:single"));
 
     updateSeq += 1;

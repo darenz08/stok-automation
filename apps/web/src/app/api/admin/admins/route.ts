@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@home-digital/database";
+import { getEnv } from "@home-digital/config";
 import { createAdminSchema } from "@home-digital/validation";
 import { createAdminUser, revokeAllSessionsForAdmin } from "@home-digital/core";
 import { requireAdmin, handleApiError } from "@/lib/http";
@@ -22,10 +23,10 @@ export async function GET(request: NextRequest) {
         orderBy: { createdAt: "desc" },
       }),
       prisma.adminRole.findMany({ orderBy: { code: "asc" } }),
-      prisma.telegramAdmin.findMany({
+      getEnv().TELEGRAM_BOT_ENABLED ? prisma.telegramAdmin.findMany({
         include: { adminUser: { select: { email: true, name: true } } },
         orderBy: { createdAt: "desc" },
-      }),
+      }) : [],
     ]);
 
     return NextResponse.json({

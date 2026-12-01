@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import crypto from "node:crypto";
 import { prisma, InventorySlotStatus, ClaimTokenStatus } from "@home-digital/database";
 import {
@@ -363,10 +363,15 @@ describe("HOME DIGITAL — Core Integration & Transaction Safety Suite", () => {
         body: "Testing exponential backoff",
       },
     });
-    const dispatchRes = await dispatchPendingNotifications(async () => {
-      throw new Error("Simulated Telegram API 503 Outage");
-    });
-    expect(dispatchRes.failed).toBeGreaterThanOrEqual(1);
+    vi.stubEnv("TELEGRAM_BOT_ENABLED", "true");
+    try {
+      const dispatchRes = await dispatchPendingNotifications(async () => {
+        throw new Error("Simulated Telegram API 503 Outage");
+      });
+      expect(dispatchRes.failed).toBeGreaterThanOrEqual(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
 
     // Rate limiting enforcement
     const rlKey = `test-rl-${TEST_RUN_ID}`;

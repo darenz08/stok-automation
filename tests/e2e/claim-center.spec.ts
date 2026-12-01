@@ -90,8 +90,9 @@ test.describe("HOME DIGITAL — Full Production-Grade E2E Verification", () => {
     const product = productsRes.items.find((p: any) => p.code === productCode);
     expect(product).toBeTruthy();
 
-    // Input manual stock (2 slots) via UI
-    await adminPage.getByRole("button", { name: "Inventory Management" }).click();
+    await adminPage.getByRole("button", { name: "Overview", exact: true }).click();
+    // Input manual stock (2 slots) via the website-only quick action
+    await adminPage.getByRole("button", { name: "Tambah Stok", exact: true }).click();
     const manualSelect = adminPage.locator("form select").first();
     await manualSelect.selectOption(product.id);
     await adminPage.fill('input[placeholder*="Referensi Sumber"]', `E2E-MAN-${RUN_ID}`);
@@ -126,7 +127,8 @@ test.describe("HOME DIGITAL — Full Production-Grade E2E Verification", () => {
     expect(pAfterImport.stockStats.available).toBe(117);
 
     // Generate claim token (2 slots) via Dashboard UI
-    await adminPage.getByRole("button", { name: "Claim Token Management" }).click();
+    await adminPage.getByRole("button", { name: "Overview", exact: true }).click();
+    await adminPage.getByRole("button", { name: "Generate Token", exact: true }).click();
     await adminPage.locator("form select").first().selectOption(product.id);
     await adminPage.locator('input[type="number"]').nth(1).fill("2"); // slotCount = 2
     await adminPage.fill('input[placeholder*="Ref Pembayaran Terverifikasi"]', `PAY-E2E-${RUN_ID}`);

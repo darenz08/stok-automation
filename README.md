@@ -7,7 +7,7 @@ Production-oriented digital entitlement inventory, claim token, and customer cla
 ## Architecture (Modular Monolith)
 
 - **`apps/web`** — Next.js App Router (12-module Admin Dashboard + Customer Claim Portal + REST API)
-- **`apps/telegram-bot`** — Independent `grammY` Telegram Admin Bot sharing `@home-digital/core` + Transactional Outbox worker
+- **`apps/telegram-bot`** — Optional, disabled-by-default `grammY` Telegram Admin Bot sharing `@home-digital/core` + Transactional Outbox worker
 - **`packages/database`** — Prisma ORM schema (16 core domain models + PostgreSQL rate limit & Telegram deduplication), migrations, and seed
 - **`packages/core`** — Shared domain services (Auth, Products, Inventory, FIFO Token Reservation, Atomic Customer Claim, Warranty/Replacement, Notification Outbox, Audit Logs, Health)
 - **`packages/security`** — Argon2id, AES-256-GCM, 256-bit CSPRNG tokens, SHA-256 hashing, HMAC claim receipts, RFC 6238 TOTP 2FA, prohibited-credential compliance guard
@@ -35,10 +35,7 @@ Production-oriented digital entitlement inventory, claim token, and customer cla
    ```bash
    npm run dev:web
    ```
-5. (Optional) Run the Telegram Admin Bot in another terminal after setting `TELEGRAM_BOT_ENABLED=true`, `TELEGRAM_BOT_TOKEN`, and `TELEGRAM_ADMIN_WHITELIST`:
-   ```bash
-   npm run dev:bot
-   ```
+5. Open `/admin` to manage stock, issue tokens, review claims and manage warranties. The web server releases expired reservations every minute. With `TELEGRAM_BOT_ENABLED=false`, start only web and PostgreSQL. The bot remains available under the optional `telegram` Compose profile.
 
 ## Verification Commands
 

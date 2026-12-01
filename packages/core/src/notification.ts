@@ -30,6 +30,7 @@ export async function enqueueNotification(
   input: EnqueueNotificationInput,
   tx?: Prisma.TransactionClient
 ): Promise<void> {
+  if (!getEnv().TELEGRAM_BOT_ENABLED) return;
   const client = tx ?? prisma;
   const targetChatId = input.targetChatId || getEnv().TELEGRAM_ALERT_CHAT_ID || null;
 
@@ -66,6 +67,7 @@ export async function dispatchPendingNotifications(
   sender: TelegramSenderFn,
   batchSize = 20
 ): Promise<{ sent: number; failed: number; skipped: number }> {
+  if (!getEnv().TELEGRAM_BOT_ENABLED) return { sent: 0, failed: 0, skipped: 0 };
   const now = new Date();
   const pending = await prisma.notificationOutbox.findMany({
     where: {

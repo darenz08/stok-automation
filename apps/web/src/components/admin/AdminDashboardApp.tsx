@@ -119,7 +119,7 @@ export function StatusBadge({ status }: { status: string }) {
   );
 }
 
-export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: AdminInfo }) {
+export default function AdminDashboardApp({ initialAdmin, telegramEnabled }: { initialAdmin: AdminInfo; telegramEnabled: boolean }) {
   const router = useRouter();
   const [activeMenu, setActiveMenu] = useState<MenuId>("overview");
   const [darkMode, setDarkMode] = useState(true);
@@ -160,7 +160,7 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
     entitlementCode: "",
     fulfillmentPayload: "",
     slotCount: 1,
-    allowDuplicateReference: false,
+    allowDuplicateReference: true,
     expiresAt: "",
     internalNotes: "",
   });
@@ -171,7 +171,7 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
     rawContent: "",
     defaultSourceReference: "BATCH_IMPORT",
     internalNotes: "",
-    allowDuplicateLines: false,
+    allowDuplicateLines: true,
   });
   const [importPreview, setImportPreview] = useState<any>(null);
 
@@ -450,6 +450,7 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
 
         <nav className="flex-1 overflow-y-auto p-3 space-y-1">
           {MENU_ITEMS.map((item) => {
+            if (item.id === "notifications" && !telegramEnabled) return null;
             const Icon = item.icon;
             const active = activeMenu === item.id;
             return (
@@ -541,6 +542,14 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
           {/* 1. OVERVIEW */}
           {activeMenu === "overview" && overview && (
             <div className="space-y-6">
+              <div className="flex flex-wrap gap-3">
+                {initialAdmin.permissions.includes("inventory:write") && (
+                  <button className="hd-btn-primary" onClick={() => setActiveMenu("inventory")}>Tambah Stok</button>
+                )}
+                {initialAdmin.permissions.includes("tokens:write") && (
+                  <button className="hd-btn-primary" onClick={() => setActiveMenu("tokens")}>Generate Token</button>
+                )}
+              </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {[
                   { label: "Stok Tersedia", val: overview.kpis.stockAvailable, tone: "text-emerald-500" },
@@ -1286,7 +1295,7 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
             <WarrantyPanel apiFetch={apiFetch} showToast={showToast} />
           )}
           {activeMenu === "admins" && (
-            <AdminsPanel apiFetch={apiFetch} showToast={showToast} currentAdmin={initialAdmin} />
+            <AdminsPanel apiFetch={apiFetch} showToast={showToast} currentAdmin={initialAdmin} telegramEnabled={telegramEnabled} />
           )}
           {activeMenu === "notifications" && (
             <NotificationsPanel apiFetch={apiFetch} showToast={showToast} />

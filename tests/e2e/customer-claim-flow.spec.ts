@@ -16,6 +16,8 @@ test.describe("Customer Landing & Claim Flow (Legacy + Structured Pipe Formats)"
     });
     expect(loginRes.status()).toBe(200);
     const { csrfToken } = await loginRes.json();
+    const notifications = () => adminCtx.request.get("/api/admin/notifications?pageSize=1").then(r => r.json());
+    const initialNotifications = (await notifications()).total;
 
     const prodRes = await adminCtx.request.post("/api/admin/products", {
       headers: { "x-csrf-token": csrfToken },
@@ -164,9 +166,9 @@ test.describe("Customer Landing & Claim Flow (Legacy + Structured Pipe Formats)"
     expect(pEnd.stockStats.reserved).toBe(0);
     expect(pEnd.stockStats.available).toBe(0);
 
-    // Verify Telegram Notification Outbox recorded CLAIM_SUCCEEDED notifications
-    const notifRes = await (await adminCtx.request.get("/api/admin/notifications?page=1&pageSize=10")).json();
-    expect(notifRes.items.some((n: any) => n.eventType === "CLAIM_SUCCEEDED")).toBe(true);
+    // Website-only claims leave the Telegram queue unchanged.
+    const notifRes = await notifications();
+    expect(notifRes.total).toBe(initialNotifications);
 
     await custCtx2.close();
     await adminCtx.close();

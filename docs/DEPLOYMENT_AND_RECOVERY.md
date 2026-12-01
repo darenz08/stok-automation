@@ -35,7 +35,7 @@ Verify:
    - `RECEIPT_SECRET=$(openssl rand -hex 32)`
    - `POSTGRES_PASSWORD=$(openssl rand -hex 24)`
    - `BACKUP_ENCRYPTION_PASSPHRASE=$(openssl rand -hex 24)`
-   - `TELEGRAM_BOT_ENABLED=true`, `TELEGRAM_BOT_TOKEN=...`, `TELEGRAM_ADMIN_WHITELIST=<numeric_id>`
+   - `TELEGRAM_BOT_ENABLED=false`
 4. Build and start only this project's isolated stack:
    ```bash
    docker compose up -d --build
@@ -65,9 +65,9 @@ chmod +x scripts/backup-db.sh scripts/restore-db.sh
 ```bash
 cd /opt/home-digital-claim-center
 set -a && source .env && set +a
-docker compose stop web telegram-bot
+docker compose stop web
 ./scripts/restore-db.sh ./backups/hd_claim_YYYYMMDDTHHMMSSZ.sql.gz.enc
-docker compose start web telegram-bot
+docker compose start web
 ```
 
 ---
@@ -78,6 +78,6 @@ docker compose start web telegram-bot
 2. Check out the previous tag/commit: `git checkout <good-sha>`
 3. Rebuild and restart only this project's containers:
    ```bash
-   docker compose up -d --build web telegram-bot
+   docker compose up -d --build web
    ```
 4. If a database schema rollback is required, restore the pre-deploy encrypted backup using `scripts/restore-db.sh`.

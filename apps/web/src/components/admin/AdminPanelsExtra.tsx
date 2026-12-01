@@ -153,10 +153,12 @@ export function AdminsPanel({
   apiFetch,
   showToast,
   currentAdmin,
+  telegramEnabled,
 }: {
   apiFetch: ApiFetchFn;
   showToast: ToastFn;
   currentAdmin: AdminInfo;
+  telegramEnabled: boolean;
 }) {
   const [data, setData] = useState<any>({ admins: [], roles: [], telegramAdmins: [] });
   const [newAdmin, setNewAdmin] = useState({
@@ -189,7 +191,7 @@ export function AdminsPanel({
 
   return (
     <div className="space-y-6">
-      <div className="grid lg:grid-cols-3 gap-6">
+      <div className={telegramEnabled ? "grid lg:grid-cols-3 gap-6" : "grid lg:grid-cols-2 gap-6"}>
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -247,7 +249,7 @@ export function AdminsPanel({
           </button>
         </form>
 
-        <form
+        {telegramEnabled && <form
           onSubmit={async (e) => {
             e.preventDefault();
             try {
@@ -293,7 +295,7 @@ export function AdminsPanel({
           <button type="submit" className="hd-btn-primary w-full">
             Simpan Whitelist Telegram
           </button>
-        </form>
+        </form>}
 
         <div className="hd-card p-5 space-y-3">
           <h2 className="text-sm font-bold">Keamanan 2FA (TOTP Authenticator)</h2>
