@@ -153,24 +153,17 @@ export function AdminsPanel({
   apiFetch,
   showToast,
   currentAdmin,
-  telegramEnabled,
 }: {
   apiFetch: ApiFetchFn;
   showToast: ToastFn;
   currentAdmin: AdminInfo;
-  telegramEnabled: boolean;
 }) {
-  const [data, setData] = useState<any>({ admins: [], roles: [], telegramAdmins: [] });
+  const [data, setData] = useState<any>({ admins: [], roles: [] });
   const [newAdmin, setNewAdmin] = useState({
     email: "",
     name: "",
     password: "",
     roleCode: "OPERATIONS_ADMIN",
-  });
-  const [tgForm, setTgForm] = useState({
-    telegramUserId: "",
-    adminUserId: currentAdmin.id,
-    displayLabel: "",
   });
   const [totpSetup, setTotpSetup] = useState<{ secretBase32: string; otpauthUri: string } | null>(
     null
@@ -191,7 +184,7 @@ export function AdminsPanel({
 
   return (
     <div className="space-y-6">
-      <div className={telegramEnabled ? "grid lg:grid-cols-3 gap-6" : "grid lg:grid-cols-2 gap-6"}>
+      <div className="grid lg:grid-cols-2 gap-6">
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -249,53 +242,6 @@ export function AdminsPanel({
           </button>
         </form>
 
-        {telegramEnabled && <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            try {
-              await apiFetch("/api/admin/telegram-admins", {
-                method: "POST",
-                body: JSON.stringify({ ...tgForm, isActive: true }),
-              });
-              showToast("success", "Telegram User ID ditambahkan ke whitelist.");
-              setTgForm({ ...tgForm, telegramUserId: "", displayLabel: "" });
-              await load();
-            } catch (err) {
-              showToast("error", err instanceof Error ? err.message : "Gagal menambah whitelist.");
-            }
-          }}
-          className="hd-card p-5 space-y-3"
-        >
-          <h2 className="text-sm font-bold">Whitelist Telegram Admin (Numeric ID)</h2>
-          <input
-            className="hd-input font-mono"
-            placeholder="Telegram User ID (angka, bukan @username)"
-            value={tgForm.telegramUserId}
-            onChange={(e) => setTgForm({ ...tgForm, telegramUserId: e.target.value })}
-            required
-          />
-          <input
-            className="hd-input"
-            placeholder="Label Admin Telegram"
-            value={tgForm.displayLabel}
-            onChange={(e) => setTgForm({ ...tgForm, displayLabel: e.target.value })}
-            required
-          />
-          <select
-            className="hd-input"
-            value={tgForm.adminUserId}
-            onChange={(e) => setTgForm({ ...tgForm, adminUserId: e.target.value })}
-          >
-            {data.admins.map((a: any) => (
-              <option key={a.id} value={a.id}>
-                {a.email} ({a.role?.code})
-              </option>
-            ))}
-          </select>
-          <button type="submit" className="hd-btn-primary w-full">
-            Simpan Whitelist Telegram
-          </button>
-        </form>}
 
         <div className="hd-card p-5 space-y-3">
           <h2 className="text-sm font-bold">Keamanan 2FA (TOTP Authenticator)</h2>
@@ -404,14 +350,12 @@ export function NotificationsPanel({ apiFetch, showToast }: { apiFetch: ApiFetch
 
   return (
     <div className="hd-card p-5 overflow-x-auto">
-      <h2 className="text-sm font-bold mb-3">Notification Center (Transactional Outbox)</h2>
+      <h2 className="text-sm font-bold mb-3">Notification Center</h2>
       <table className="w-full text-xs text-left">
         <thead className="border-b border-[var(--border-subtle)] text-[var(--text-secondary)]">
           <tr>
             <th className="py-2 pr-3">Event</th>
             <th className="py-2 pr-3">Judul</th>
-            <th className="py-2 pr-3">Status</th>
-            <th className="py-2 pr-3">Percobaan</th>
             <th className="py-2">Waktu</th>
           </tr>
         </thead>
@@ -421,12 +365,8 @@ export function NotificationsPanel({ apiFetch, showToast }: { apiFetch: ApiFetch
               <td className="py-2 pr-3 font-mono">{n.eventType}</td>
               <td className="py-2 pr-3">
                 <div className="font-semibold">{n.title}</div>
-                {n.lastError && <div className="text-rose-500">{n.lastError}</div>}
+                <div>{n.body}</div>
               </td>
-              <td className="py-2 pr-3">
-                <StatusBadge status={n.status} />
-              </td>
-              <td className="py-2 pr-3">{n.attempts} / {n.maxAttempts}</td>
               <td className="py-2">{formatWib(n.createdAt)}</td>
             </tr>
           ))}
@@ -522,9 +462,9 @@ export function SystemHealthPanel({ apiFetch, showToast }: { apiFetch: ApiFetchF
         <div className="mt-1 text-xl font-bold">{health.memoryMb} MB</div>
       </div>
       <div className="hd-card p-4">
-        <div className="text-xs text-[var(--text-secondary)]">Outbox Pending / Failed</div>
+        <div className="text-xs text-[var(--text-secondary)]">Reservasi Aktif</div>
         <div className="mt-1 text-xl font-bold">
-          {health.outbox.pendingNotifications} / {health.outbox.failedNotifications}
+          {health.activeReservations}
         </div>
       </div>
     </div>

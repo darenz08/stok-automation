@@ -12,7 +12,7 @@ bash scripts/vps-predeploy-audit.sh
 
 Verify:
 - Ports `127.0.0.1:3100` (web) and `127.0.0.1:5439` (postgres) are free.
-- No existing container uses `hd_claim_postgres`, `hd_claim_web`, or `hd_claim_bot`.
+- No existing container uses `hd_claim_postgres`, or `hd_claim_web`.
 - No existing Docker network uses `hd_claim_net` or volume `hd_claim_pgdata`.
 - **Never** run global `docker system prune` or stop/restart unrelated containers.
 
@@ -35,14 +35,17 @@ Verify:
    - `RECEIPT_SECRET=$(openssl rand -hex 32)`
    - `POSTGRES_PASSWORD=$(openssl rand -hex 24)`
    - `BACKUP_ENCRYPTION_PASSPHRASE=$(openssl rand -hex 24)`
-   - `TELEGRAM_BOT_ENABLED=false`
-4. Build and start only this project's isolated stack:
+4. Build on CI or a separate machine for the VPS architecture. Tag and transfer the runner image (or publish it to your private registry). Set `HD_WEB_IMAGE` to the transferred image tag or registry digest.
    ```bash
-   docker compose up -d --build
+   docker build -f infrastructure/docker/Dockerfile.web -t home-digital-claim-web:local .
    ```
-5. Run database migrations and initial seed inside the isolated stack:
+5. On the VPS start PostgreSQL, then run migrations from a checkout with the matching lockfile and Prisma CLI (on a maintenance machine with private access to this database). Set its `DATABASE_URL` to this project's PostgreSQL and back up existing data first. Run the seed only for a new installation. Finally start the prebuilt web image on the VPS.
    ```bash
-   docker compose exec web npx prisma migrate deploy --schema=packages/database/prisma/schema.prisma
+   docker compose up -d postgres
+   # Maintenance checkout
+   npm run db:migrate:deploy
+   # VPS
+   docker compose up -d --no-build web
    ```
 6. Configure Cloudflare DNS (`A` record -> VPS IP, Proxied, SSL/TLS mode **Full (Strict)**) and attach the isolated Nginx or Caddy config from `infrastructure/reverse-proxy/` **only after confirming existing proxy configs remain untouched**.
 7. Verify health:

@@ -17,7 +17,7 @@ import { generateSingleClaimToken } from "./token.js";
  * - Marks old slots as REPLACED (never hard-deletes)
  * - Explicitly distinguishes local revocation vs external provider revocation
  * - Issues a fresh replacement ClaimToken with newly reserved stock
- * - Records WarrantyRequest, ReplacementHistory, AuditLog, and Telegram notification
+ * - Records WarrantyRequest, ReplacementHistory, AuditLog, and a website notification
  */
 export async function issueWarrantyReplacement(
   input: {

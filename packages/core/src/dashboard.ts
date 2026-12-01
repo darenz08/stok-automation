@@ -4,7 +4,6 @@ import {
   ClaimTransactionStatus,
   InventorySlotStatus,
   StockReservationStatus,
-  NotificationStatus,
   AuditActorType,
 } from "@home-digital/database";
 import { getEnv } from "@home-digital/config";
@@ -96,13 +95,9 @@ export async function getSystemHealth() {
     dbLatencyMs = Date.now() - start;
   }
 
-  const [pendingNotifications, failedNotifications, activeReservations] = dbHealthy
-    ? await Promise.all([
-        prisma.notificationOutbox.count({ where: { status: NotificationStatus.PENDING } }),
-        prisma.notificationOutbox.count({ where: { status: NotificationStatus.FAILED } }),
-        prisma.stockReservation.count({ where: { status: StockReservationStatus.ACTIVE } }),
-      ])
-    : [0, 0, 0];
+  const activeReservations = dbHealthy
+    ? await prisma.stockReservation.count({ where: { status: StockReservationStatus.ACTIVE } })
+    : 0;
 
   return {
     status: dbHealthy ? "HEALTHY" : "DEGRADED",
@@ -112,10 +107,6 @@ export async function getSystemHealth() {
     database: {
       connected: dbHealthy,
       latencyMs: dbLatencyMs,
-    },
-    outbox: {
-      pendingNotifications,
-      failedNotifications,
     },
     activeReservations,
   };

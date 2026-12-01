@@ -131,7 +131,7 @@ async function main() {
     {
       key: "inventory.low_stock_threshold",
       value: "5",
-      description: "Minimum available slots before triggering low-stock Telegram alert.",
+      description: "Minimum available slots before triggering low-stock notification.",
     },
     {
       key: "inventory.expiring_soon_days",
@@ -143,11 +143,6 @@ async function main() {
       value: "1",
       description: "Maximum authorized warranty replacements allowed per claim transaction.",
     },
-    {
-      key: "notifications.telegram_enabled",
-      value: "true",
-      description: "Enable enqueueing Telegram notifications in the transactional outbox.",
-    },
   ];
 
   for (const s of defaultSettings) {
@@ -155,25 +150,6 @@ async function main() {
       where: { key: s.key },
       update: {},
       create: s,
-    });
-  }
-
-  // 5. Optional Telegram Admin whitelist link if configured in env
-  const whitelistRaw = process.env.TELEGRAM_ADMIN_WHITELIST || "";
-  const firstId = whitelistRaw
-    .split(",")
-    .map((x) => x.trim())
-    .find((x) => /^\d+$/.test(x));
-  if (firstId) {
-    await prisma.telegramAdmin.upsert({
-      where: { telegramUserId: BigInt(firstId) },
-      update: {},
-      create: {
-        telegramUserId: BigInt(firstId),
-        adminUserId: superAdmin.id,
-        displayLabel: "Primary Super Admin",
-        isActive: true,
-      },
     });
   }
 

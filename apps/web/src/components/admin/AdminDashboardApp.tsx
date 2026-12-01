@@ -119,7 +119,7 @@ export function StatusBadge({ status }: { status: string }) {
   );
 }
 
-export default function AdminDashboardApp({ initialAdmin, telegramEnabled }: { initialAdmin: AdminInfo; telegramEnabled: boolean }) {
+export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: AdminInfo }) {
   const router = useRouter();
   const [activeMenu, setActiveMenu] = useState<MenuId>("overview");
   const [darkMode, setDarkMode] = useState(true);
@@ -450,7 +450,6 @@ export default function AdminDashboardApp({ initialAdmin, telegramEnabled }: { i
 
         <nav className="flex-1 overflow-y-auto p-3 space-y-1">
           {MENU_ITEMS.map((item) => {
-            if (item.id === "notifications" && !telegramEnabled) return null;
             const Icon = item.icon;
             const active = activeMenu === item.id;
             return (
@@ -1295,7 +1294,7 @@ export default function AdminDashboardApp({ initialAdmin, telegramEnabled }: { i
             <WarrantyPanel apiFetch={apiFetch} showToast={showToast} />
           )}
           {activeMenu === "admins" && (
-            <AdminsPanel apiFetch={apiFetch} showToast={showToast} currentAdmin={initialAdmin} telegramEnabled={telegramEnabled} />
+            <AdminsPanel apiFetch={apiFetch} showToast={showToast} currentAdmin={initialAdmin} />
           )}
           {activeMenu === "notifications" && (
             <NotificationsPanel apiFetch={apiFetch} showToast={showToast} />

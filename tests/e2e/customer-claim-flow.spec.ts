@@ -166,9 +166,9 @@ test.describe("Customer Landing & Claim Flow (Legacy + Structured Pipe Formats)"
     expect(pEnd.stockStats.reserved).toBe(0);
     expect(pEnd.stockStats.available).toBe(0);
 
-    // Website-only claims leave the Telegram queue unchanged.
+    // Claims generate notifications for the website.
     const notifRes = await notifications();
-    expect(notifRes.total).toBe(initialNotifications);
+    expect(notifRes.total).toBeGreaterThan(initialNotifications);
 
     await custCtx2.close();
     await adminCtx.close();

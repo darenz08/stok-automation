@@ -352,8 +352,6 @@ export async function redeemClaimToken(input: {
         tx
       );
 
-      // Enqueue Telegram notification inside the DB transaction (outbox pattern).
-      // Telegram network outage will NEVER roll back this claim.
       await enqueueNotification(
         {
           dedupeKey: `claim-succeeded-${claimTx.id}`,

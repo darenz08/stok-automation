@@ -29,6 +29,7 @@ services:
       - hd_claim_net
 
   web:
+    image: ${HD_WEB_IMAGE:-home-digital-claim-web:local}
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile.web
@@ -52,30 +53,6 @@ services:
       retries: 3
       start_period: 20s
     stop_grace_period: 20s
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "5"
-    networks:
-      - hd_claim_net
-
-  telegram-bot:
-    profiles: [telegram]
-    build:
-      context: .
-      dockerfile: infrastructure/docker/Dockerfile.bot
-    container_name: hd_claim_bot
-    restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
-    env_file:
-      - .env
-    environment:
-      NODE_ENV: production
-      DATABASE_URL: postgresql://${POSTGRES_USER:-hd_claim_user}:${POSTGRES_PASSWORD:-hd_claim_dev_password_2026}@postgres:5432/${POSTGRES_DB:-home_digital_claim}?schema=public
-    stop_grace_period: 15s
     logging:
       driver: "json-file"
       options:

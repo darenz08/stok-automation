@@ -1,5 +1,4 @@
 import { redirect } from "next/navigation";
-import { getEnv } from "@home-digital/config";
 import { validateAdminSession } from "@home-digital/core";
 import { getSessionCookieValue } from "@/lib/http";
 import AdminDashboardApp from "@/components/admin/AdminDashboardApp";
@@ -12,5 +11,5 @@ export default async function AdminPage() {
   if (!admin) {
     redirect("/admin/login");
   }
-  return <AdminDashboardApp initialAdmin={admin} telegramEnabled={getEnv().TELEGRAM_BOT_ENABLED} />;
+  return <AdminDashboardApp initialAdmin={admin} />;
 }

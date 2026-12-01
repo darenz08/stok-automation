@@ -16,12 +16,12 @@ function createPrismaClient(): PrismaClient {
     globalForPrisma.__hdPgPool ??
     new pg.Pool({
       connectionString,
-      max: 15,
+      max: 5,
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 5_000,
     });
 
-  if (process.env.NODE_ENV !== "production") {
-    globalForPrisma.__hdPgPool = pool;
-  }
+  globalForPrisma.__hdPgPool = pool;
 
   const adapter = new PrismaPg(pool);
   return new PrismaClient({
@@ -32,8 +32,6 @@ function createPrismaClient(): PrismaClient {
 
 export const prisma: PrismaClient = globalForPrisma.__hdPrisma ?? createPrismaClient();
 
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.__hdPrisma = prisma;
-}
+globalForPrisma.__hdPrisma = prisma;
 
 export * from "@prisma/client";

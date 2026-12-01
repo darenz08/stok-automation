@@ -36,15 +36,6 @@ const envSchema = z.object({
     .or(z.boolean())
     .default(false),
 
-  TELEGRAM_BOT_TOKEN: z.string().optional().default(""),
-  TELEGRAM_BOT_ENABLED: z
-    .string()
-    .transform((v) => v === "true")
-    .or(z.boolean())
-    .default(false),
-  TELEGRAM_ADMIN_WHITELIST: z.string().optional().default(""),
-  TELEGRAM_ALERT_CHAT_ID: z.string().optional().default(""),
-  TELEGRAM_OUTBOX_POLL_MS: z.coerce.number().int().min(1000).max(60000).default(5000),
 
   DEFAULT_TOKEN_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(24),
   LOW_STOCK_THRESHOLD: z.coerce.number().int().min(1).max(1000).default(5),
@@ -87,15 +78,6 @@ export function resetEnvCache(): void {
   cachedEnv = null;
 }
 
-export function getTelegramWhitelistIds(): bigint[] {
-  const raw = getEnv().TELEGRAM_ADMIN_WHITELIST;
-  if (!raw.trim()) return [];
-  return raw
-    .split(",")
-    .map((s) => s.trim())
-    .filter((s) => /^\d+$/.test(s))
-    .map((s) => BigInt(s));
-}
 
 export const JAKARTA_TIMEZONE = "Asia/Jakarta";
 

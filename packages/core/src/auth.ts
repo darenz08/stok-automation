@@ -328,33 +328,3 @@ export async function createAdminUser(
   };
 }
 
-export async function resolveTelegramAdmin(telegramUserId: bigint) {
-  const tgAdmin = await prisma.telegramAdmin.findUnique({
-    where: { telegramUserId },
-    include: {
-      adminUser: {
-        include: { role: true },
-      },
-    },
-  });
-
-  if (!tgAdmin || !tgAdmin.isActive || !tgAdmin.adminUser.isActive) {
-    return null;
-  }
-
-  await prisma.telegramAdmin.update({
-    where: { id: tgAdmin.id },
-    data: { lastActivityAt: new Date() },
-  });
-
-  return {
-    telegramAdminId: tgAdmin.id,
-    telegramUserId: tgAdmin.telegramUserId,
-    displayLabel: tgAdmin.displayLabel,
-    adminId: tgAdmin.adminUser.id,
-    email: tgAdmin.adminUser.email,
-    name: tgAdmin.adminUser.name,
-    roleCode: tgAdmin.adminUser.role.code,
-    permissions: tgAdmin.adminUser.role.permissions,
-  };
-}

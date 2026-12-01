@@ -7,11 +7,11 @@
 **HOME DIGITAL — ChatGPT Claim Center** is a production-oriented, modular-monolith digital entitlement inventory and claim management platform dedicated to authorized ChatGPT access fulfillment (where payment is verified off-platform by an administrator).
 
 #### Non-Negotiable Compliance & Security Boundaries
-- **No payments/marketplace:** No payment gateway, QRIS, Telegram Stars, wallet, deposit, cart, or checkout flow.
+- **No payments/marketplace:** No payment gateway, QRIS, wallet, deposit, cart, or checkout flow.
 - **No unauthorized credential sharing:** Never store or distribute shared ChatGPT passwords, session cookies, OTPs, or unauthorized account credentials.
 - **Authorized activation only:** Fulfillment supports official/authorized mechanisms only (e.g., workspace/team invite link, official redemption code/voucher, or admin-assisted official seat provisioning via `PENDING_ACTIVATION` -> `COMPLETED` workflow).
 - **No false affiliation:** UI and copy clearly represent **HOME DIGITAL** as an independent fulfillment portal, not an official OpenAI service.
-- **Single source of truth:** PostgreSQL (via Prisma ORM) handles transactional state, row-level locking (`SELECT ... FOR UPDATE`), rate limiting, and the transactional notification outbox. No Redis or unnecessary microservices.
+- **Single source of truth:** PostgreSQL (via Prisma ORM) handles transactional state, row-level locking (`SELECT ... FOR UPDATE`), rate limiting, and the website notification history. No Redis or unnecessary microservices.
 
 ---
 
@@ -34,7 +34,6 @@
 .
 ├── apps/
 │   ├── web/                # Next.js App Router (Admin Dashboard + Customer Claim Portal + API Routes)
-│   └── telegram-bot/       # Independent grammY Telegram Admin Bot sharing @home-digital/core
 ├── packages/
 │   ├── config/             # Environment validation (Zod), constants, Asia/Jakarta timezone helpers
 │   ├── database/           # Prisma schema, migrations, seed, typed PrismaClient singleton
@@ -82,7 +81,5 @@
 | Token leakage in URLs, Referrer, Logs | `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, strict CSP, redacting logger, hash-only storage, and POST-body token submission for redemption. |
 | Link preview bots consuming tokens | `GET` endpoints never mutate state; redemption requires intentional `POST` action. |
 | Admin account takeover | Argon2id password hashing, TOTP 2FA (mandatory option + recovery/setup flow), HttpOnly/Secure/SameSite=Strict sessions stored as hashed tokens in `AdminSession`, brute-force lockout, and session revocation. |
-| Telegram bot spoofing | Strict `TelegramAdmin.telegramUserId` numeric ID whitelist + private chat (`chat.type === 'private'`) enforcement + RBAC. Never trust `@username`. |
-| Telegram API outage blocking claims | Transactional `NotificationOutbox` written inside DB; background dispatcher delivers with exponential backoff and deduplication. Telegram failures never roll back claims. |
 | Unauthorized warranty abuse | Max replacement limit per claim, mandatory reason + admin actor + original claim reference + audit log, distinct local revocation vs external provider status. |
 | Production VPS collision | Isolated Docker Compose project name (`home-digital-claim`), dedicated bridge network, dedicated PostgreSQL volume, non-conflicting internal ports, and pre-deployment VPS audit checklist. |

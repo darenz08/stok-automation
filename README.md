@@ -7,8 +7,7 @@ Production-oriented digital entitlement inventory, claim token, and customer cla
 ## Architecture (Modular Monolith)
 
 - **`apps/web`** — Next.js App Router (12-module Admin Dashboard + Customer Claim Portal + REST API)
-- **`apps/telegram-bot`** — Optional, disabled-by-default `grammY` Telegram Admin Bot sharing `@home-digital/core` + Transactional Outbox worker
-- **`packages/database`** — Prisma ORM schema (16 core domain models + PostgreSQL rate limit & Telegram deduplication), migrations, and seed
+- **`packages/database`** — Prisma ORM schema (16 core domain models + PostgreSQL rate limit), migrations, and seed
 - **`packages/core`** — Shared domain services (Auth, Products, Inventory, FIFO Token Reservation, Atomic Customer Claim, Warranty/Replacement, Notification Outbox, Audit Logs, Health)
 - **`packages/security`** — Argon2id, AES-256-GCM, 256-bit CSPRNG tokens, SHA-256 hashing, HMAC claim receipts, RFC 6238 TOTP 2FA, prohibited-credential compliance guard
 - **`packages/validation`** — Shared Zod schemas
@@ -35,14 +34,14 @@ Production-oriented digital entitlement inventory, claim token, and customer cla
    ```bash
    npm run dev:web
    ```
-5. Open `/admin` to manage stock, issue tokens, review claims and manage warranties. The web server releases expired reservations every minute. With `TELEGRAM_BOT_ENABLED=false`, start only web and PostgreSQL. The bot remains available under the optional `telegram` Compose profile.
+5. Open `/admin` to manage stock, issue tokens, review claims and manage warranties. The web server releases expired reservations every minute.
 
 ## Verification Commands
 
 - `npm run security:scan` — Scan repository for leaked secrets
-- `npm run typecheck` — TypeScript check across all 7 workspaces
+- `npm run typecheck` — TypeScript check across all workspaces
 - `npm test` — Vitest unit & integration test suite (including concurrency race-condition & idempotency tests)
-- `npm run build` — Production build for Web & Telegram Bot
+- `npm run build` — Production build for the website
 - `npm run test:e2e` — Playwright end-to-end tests (requires running web server)
 
 ## Documentation

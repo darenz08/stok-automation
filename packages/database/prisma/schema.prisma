@@ -109,7 +109,7 @@ model AdminUser {
 
   role                AdminRole            @relation(fields: [roleId], references: [id], onDelete: Restrict)
   sessions            AdminSession[]
-  telegramAdmins      TelegramAdmin[]
+  telegramAdmins      TelegramAdmin[] @ignore
   createdBatches      InventoryBatch[]
   createdTokens       ClaimToken[]         @relation("TokenCreator")
   revokedTokens       ClaimToken[]         @relation("TokenRevoker")
@@ -387,18 +387,20 @@ model TelegramAdmin {
   adminUser      AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
 
   @@index([isActive])
+  @@ignore
 }
 
 model TelegramProcessedUpdate {
   updateId    BigInt   @id
   processedAt DateTime @default(now()) @db.Timestamptz(6)
+  @@ignore
 }
 
 model NotificationOutbox {
   id             String             @id @default(uuid()) @db.Uuid
   dedupeKey      String             @unique @db.VarChar(160)
   eventType      String             @db.VarChar(64)
-  channel        String             @default("TELEGRAM") @db.VarChar(32)
+  channel        String             @default("WEB") @db.VarChar(32)
   targetChatId   String?            @db.VarChar(64)
   title          String             @db.VarChar(200)
   body           String             @db.Text

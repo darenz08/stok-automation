@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import crypto from "node:crypto";
 import { prisma, InventorySlotStatus, ClaimTokenStatus } from "@home-digital/database";
 import {
@@ -16,12 +16,11 @@ import {
   redeemClaimToken,
   completeActivationRequest,
   issueWarrantyReplacement,
-  dispatchPendingNotifications,
+  enqueueNotification,
   assertRateLimit,
   assertAdminPermission,
   exportSafeClaimsCsv,
 } from "@home-digital/core";
-import { claimTelegramUpdateId } from "../../apps/telegram-bot/src/bot.js";
 
 const TEST_RUN_ID = crypto.randomBytes(4).toString("hex").toUpperCase();
 
@@ -326,7 +325,7 @@ describe("HOME DIGITAL — Core Integration & Transaction Safety Suite", () => {
     ).rejects.toThrow(/batas penggantian/i);
   });
 
-  it("6. Handles expired token sweep, Telegram update deduplication, Telegram outage resilience, rate limiting, and safe CSV export", async () => {
+  it("6. Handles expired token sweep, website notification deduplication, rate limiting, and safe CSV export", async () => {
     // Expired token release test
     const tok = await generateSingleClaimToken(
       {
@@ -348,30 +347,10 @@ describe("HOME DIGITAL — Core Integration & Transaction Safety Suite", () => {
     const tokenRow = await prisma.claimToken.findUniqueOrThrow({ where: { id: tok.id } });
     expect(tokenRow.status).toBe(ClaimTokenStatus.EXPIRED);
 
-    // Telegram update deduplication
-    const fakeUpdateId = Math.floor(Date.now() / 1000) + Math.floor(Math.random() * 100000);
-    expect(await claimTelegramUpdateId(fakeUpdateId)).toBe(true);
-    expect(await claimTelegramUpdateId(fakeUpdateId)).toBe(false);
-
-    // Telegram outage resilience: failing sender marks outbox FAILED with backoff, does not crash
-    await prisma.notificationOutbox.create({
-      data: {
-        dedupeKey: `outage-test-${TEST_RUN_ID}`,
-        eventType: "SYSTEM_ERROR",
-        targetChatId: "123456789",
-        title: "Outage Test",
-        body: "Testing exponential backoff",
-      },
-    });
-    vi.stubEnv("TELEGRAM_BOT_ENABLED", "true");
-    try {
-      const dispatchRes = await dispatchPendingNotifications(async () => {
-        throw new Error("Simulated Telegram API 503 Outage");
-      });
-      expect(dispatchRes.failed).toBeGreaterThanOrEqual(1);
-    } finally {
-      vi.unstubAllEnvs();
-    }
+    const notice = { dedupeKey: `notice-${TEST_RUN_ID}`, eventType: "SYSTEM_ERROR" as const, title: "Test", body: "Test" };
+    await enqueueNotification(notice);
+    await enqueueNotification(notice);
+    expect(await prisma.notificationOutbox.count({ where: { channel: "WEB", dedupeKey: notice.dedupeKey } })).toBe(1);
 
     // Rate limiting enforcement
     const rlKey = `test-rl-${TEST_RUN_ID}`;

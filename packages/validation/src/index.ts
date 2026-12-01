@@ -32,12 +32,6 @@ export const toggle2faSchema = z.object({
   code: z.string().trim().regex(/^\d{6}$/, "Kode TOTP harus 6 digit"),
 });
 
-export const telegramAdminSchema = z.object({
-  telegramUserId: z.string().trim().regex(/^\d{5,20}$/, "Telegram User ID harus angka valid"),
-  adminUserId: z.string().uuid(),
-  displayLabel: z.string().trim().min(2).max(100),
-  isActive: z.boolean().default(true),
-});
 
 // ============================================================================
 // Product Schemas

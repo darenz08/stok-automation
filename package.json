@@ -9,9 +9,8 @@
   ],
   "scripts": {
     "dev:web": "node scripts/local-dev.mjs web",
-    "dev:bot": "node scripts/local-dev.mjs telegram-bot",
-    "build": "npm --workspace=@home-digital/database run generate && npm --workspace=@home-digital/web run build && npm --workspace=@home-digital/telegram-bot run build",
-    "typecheck": "npm --workspace=@home-digital/config run typecheck && npm --workspace=@home-digital/security run typecheck && npm --workspace=@home-digital/validation run typecheck && npm --workspace=@home-digital/database run typecheck && npm --workspace=@home-digital/core run typecheck && npm --workspace=@home-digital/web run typecheck && npm --workspace=@home-digital/telegram-bot run typecheck",
+    "build": "npm --workspace=@home-digital/database run generate && npm --workspace=@home-digital/web run build",
+    "typecheck": "npm --workspace=@home-digital/config run typecheck && npm --workspace=@home-digital/security run typecheck && npm --workspace=@home-digital/validation run typecheck && npm --workspace=@home-digital/database run typecheck && npm --workspace=@home-digital/core run typecheck && npm --workspace=@home-digital/web run typecheck",
     "lint": "npm --workspace=@home-digital/web run lint",
     "db:generate": "npm --workspace=@home-digital/database run generate",
     "db:migrate:dev": "npm --workspace=@home-digital/database run migrate:dev",
