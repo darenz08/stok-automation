@@ -2,7 +2,8 @@
 set -euo pipefail
 
 # =============================================================================
-# HOME DIGITAL — Encrypted PostgreSQL Restore Script
+# HOME DIGITAL — Authenticated Encrypted PostgreSQL Restore Script
+# Verifies keyed HMAC-SHA256 BEFORE decrypting (Encrypt-then-MAC).
 # Usage: BACKUP_ENCRYPTION_PASSPHRASE=... ./scripts/restore-db.sh <backup.sql.gz.enc>
 # =============================================================================
 
@@ -22,8 +23,20 @@ if [[ -z "$PASSPHRASE" ]]; then
   exit 1
 fi
 
+if [[ ! -f "${BACKUP_FILE}.hmac" ]]; then
+  echo "ERROR: Missing HMAC authentication tag (${BACKUP_FILE}.hmac). Refusing unauthenticated restore." >&2
+  exit 1
+fi
+
+EXPECTED_HMAC="$(cat "${BACKUP_FILE}.hmac")"
+ACTUAL_HMAC="$(openssl dgst -sha256 -hmac "$PASSPHRASE" "$BACKUP_FILE" | awk '{print $NF}')"
+if [[ "$EXPECTED_HMAC" != "$ACTUAL_HMAC" ]]; then
+  echo "ERROR: HMAC verification FAILED! Backup file may be corrupted or tampered with." >&2
+  exit 1
+fi
+echo "HMAC-SHA256 authenticity check PASSED."
+
 if [[ -f "${BACKUP_FILE}.sha256" ]]; then
-  echo "Verifying SHA-256 checksum..."
   sha256sum -c "${BACKUP_FILE}.sha256"
 fi
 

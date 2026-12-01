@@ -55,6 +55,16 @@ export async function loginAdmin(input: {
 > {
   const env = getEnv();
   const normalizedEmail = input.email.trim().toLowerCase();
+
+  // Production guard: default development admin account cannot be used in production
+  if (env.NODE_ENV === "production" && normalizedEmail === "admin@homedigital.local") {
+    throw new AppError(
+      "DEFAULT_ADMIN_BLOCKED",
+      "Akun administrator default tidak diizinkan pada lingkungan production.",
+      403
+    );
+  }
+
   const admin = await prisma.adminUser.findUnique({
     where: { email: normalizedEmail },
     include: { role: true },

@@ -1,6 +1,24 @@
+import path from "node:path";
+import fs from "node:fs";
 import { getEnv, logger } from "@home-digital/config";
 import { dispatchPendingNotifications, sweepExpiredTokensAndReservations } from "@home-digital/core";
 import { createAdminBot } from "./bot.js";
+
+// Load root .env automatically in local development (Node 20.12+/22+ built-in)
+const envCandidates = [
+  path.resolve(process.cwd(), ".env"),
+  path.resolve(process.cwd(), "../../.env"),
+];
+for (const envPath of envCandidates) {
+  if (fs.existsSync(envPath) && typeof process.loadEnvFile === "function") {
+    try {
+      process.loadEnvFile(envPath);
+      break;
+    } catch {
+      // Ignore if already loaded by container environment
+    }
+  }
+}
 
 async function main() {
   const env = getEnv();

@@ -70,6 +70,7 @@ export async function dispatchPendingNotifications(
   const pending = await prisma.notificationOutbox.findMany({
     where: {
       status: { in: [NotificationStatus.PENDING, NotificationStatus.FAILED] },
+      targetChatId: { not: null },
       attempts: { lt: 5 },
       nextAttemptAt: { lte: now },
     },

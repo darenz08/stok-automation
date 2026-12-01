@@ -1,8 +1,8 @@
-import { PrismaClient, ActivationMode } from "@prisma/client";
+import "dotenv/config";
+import { ActivationMode } from "@prisma/client";
+import { prisma } from "../src/index.js";
 import { ROLE_PERMISSIONS } from "@home-digital/config";
 import { hashPassword } from "@home-digital/security";
-
-const prisma = new PrismaClient();
 
 async function main() {
   console.log("Seeding HOME DIGITAL — ChatGPT Claim Center database...");
@@ -51,6 +51,19 @@ async function main() {
   const adminEmail = process.env.SEED_ADMIN_EMAIL || "admin@homedigital.local";
   const adminName = process.env.SEED_ADMIN_NAME || "HOME DIGITAL Super Admin";
   const adminPassword = process.env.SEED_ADMIN_PASSWORD || "ChangeMe!StrongAdmin2026";
+
+  if (process.env.NODE_ENV === "production") {
+    if (
+      adminEmail.toLowerCase() === "admin@homedigital.local" ||
+      adminPassword === "ChangeMe!StrongAdmin2026" ||
+      adminPassword.length < 14
+    ) {
+      throw new Error(
+        "SECURITY BLOCK: Default admin email or weak/default seed password cannot be used in production."
+      );
+    }
+  }
+
   const passwordHash = await hashPassword(adminPassword);
 
   const superAdmin = await prisma.adminUser.upsert({

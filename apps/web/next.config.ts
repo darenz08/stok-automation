@@ -10,7 +10,8 @@ const nextConfig: NextConfig = {
     "@home-digital/database",
     "@home-digital/core",
   ],
-  serverExternalPackages: ["argon2", "@prisma/client"],
+  serverExternalPackages: ["argon2", "@prisma/client", "pg"],
+  turbopack: {},
   webpack(config) {
     config.resolve.extensionAlias = {
       ".js": [".ts", ".tsx", ".js"],
