@@ -1,5 +1,6 @@
 "use client";
 
+import BrandHeader from "@/components/BrandHeader";
 import { useEffect, useState, useCallback } from "react";
 import { getSupportHref } from "@/lib/support-link";
 import {
@@ -168,18 +169,10 @@ export default function ClaimPortalClient({ rawToken }: { rawToken: string }) {
     <div className="min-h-screen bg-[#071124] text-slate-100 flex flex-col justify-between">
       <header className="border-b border-slate-800/80 bg-[#09152b]/90">
         <div className="max-w-3xl mx-auto px-4 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-lg bg-[#1d6cff] flex items-center justify-center font-bold text-white">
-              HD
-            </div>
-            <div>
-              <div className="text-sm font-bold text-white">HOME DIGITAL</div>
-              <div className="text-xs text-slate-400">ChatGPT Claim Center</div>
-            </div>
-          </div>
+          <BrandHeader subtitle="Portal Klaim Produk Digital" />
           <span className="inline-flex items-center gap-1.5 text-xs text-blue-300 bg-blue-500/10 border border-blue-500/25 px-3 py-1 rounded-full">
             <ShieldCheck className="w-3.5 h-3.5" />
-            Protected Claim
+            Klaim Terlindungi
           </span>
         </div>
       </header>
@@ -297,7 +290,7 @@ export default function ClaimPortalClient({ rawToken }: { rawToken: string }) {
                         htmlFor="customer-email"
                         className="block text-xs font-semibold uppercase tracking-wide text-slate-300 mb-1.5"
                       >
-                        Email Akun ChatGPT Anda (Wajib)
+                        Email Tujuan Aktivasi (Wajib)
                       </label>
                       <div className="relative">
                         <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
@@ -523,7 +516,7 @@ export default function ClaimPortalClient({ rawToken }: { rawToken: string }) {
       </main>
 
       <footer className="border-t border-slate-800/80 py-4 px-4 text-center text-xs text-slate-400">
-        HOME DIGITAL — Independent Authorized Fulfillment Portal. Bukan situs resmi OpenAI.
+        HOME DIGITAL adalah portal klaim independen. Bukan situs resmi OpenAI.
       </footer>
     </div>
   );

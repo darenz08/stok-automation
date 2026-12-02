@@ -48,7 +48,7 @@ async function main() {
   });
 
   // 2. Seed Initial Super Admin
-  const adminEmail = process.env.SEED_ADMIN_EMAIL || "admin@homedigital.local";
+  const adminEmail = (process.env.SEED_ADMIN_EMAIL || "admin@homedigital.local").trim().toLowerCase();
   const adminName = process.env.SEED_ADMIN_NAME || "HOME DIGITAL Super Admin";
   const adminPassword = process.env.SEED_ADMIN_PASSWORD || "ChangeMe!StrongAdmin2026";
 
@@ -65,12 +65,16 @@ async function main() {
   }
 
   const passwordHash = await hashPassword(adminPassword);
+  const username = [adminName.trim().toLowerCase(), adminEmail.split("@")[0]]
+    .find((candidate) => /^[a-z0-9][a-z0-9._-]{2,31}$/.test(candidate ?? ""));
+  const usernameOwner = username ? await prisma.adminUser.findUnique({ where: { username } }) : null;
 
   const superAdmin = await prisma.adminUser.upsert({
     where: { email: adminEmail },
     update: {},
     create: {
       email: adminEmail,
+      username: usernameOwner ? undefined : username,
       name: adminName,
       passwordHash,
       roleId: superAdminRole.id,

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import crypto from "node:crypto";
+import { sha256Hex } from "@home-digital/security";
 import { prisma, InventorySlotStatus, ClaimTokenStatus } from "@home-digital/database";
 import {
   loginAdmin,
@@ -10,6 +11,8 @@ import {
   previewInventoryImport,
   commitInventoryImport,
   generateSingleClaimToken,
+  generateBulkClaimTokens,
+  replaceLostClaimToken,
   revokeClaimToken,
   sweepExpiredTokensAndReservations,
   lookupClaimToken,
@@ -209,8 +212,12 @@ describe("HOME DIGITAL — Core Integration & Transaction Safety Suite", () => {
     );
 
     // Read-only lookup (simulating link preview / refresh) must NOT alter stock
+    const legacy = `hd_clm_${crypto.randomBytes(32).toString("base64url")}`;
+    await prisma.claimToken.update({ where: { id: token.id }, data: { tokenHash: sha256Hex(legacy) } });
+    expect((await lookupClaimToken(legacy)).status).toBe("READY_TO_CLAIM");
+    await prisma.claimToken.update({ where: { id: token.id }, data: { tokenHash: sha256Hex(token.rawToken) } });
     const l1 = await lookupClaimToken(token.rawToken);
-    const l2 = await lookupClaimToken(token.rawToken);
+    const l2 = await lookupClaimToken(token.rawToken.toLowerCase().replaceAll("-", " "));
     expect(l1.status).toBe("READY_TO_CLAIM");
     expect(l2.status).toBe("READY_TO_CLAIM");
 
@@ -243,7 +250,10 @@ describe("HOME DIGITAL — Core Integration & Transaction Safety Suite", () => {
     expect(replay.claim.claimReference).toBe(winner.claim.claimReference);
 
     // Refreshing with authorized receipt cookie reopens the claim result safely
-    const authorizedReopen = await lookupClaimToken(token.rawToken, winner.receiptCookie);
+    const authorizedReopen = await lookupClaimToken(
+      token.rawToken.toLowerCase().replaceAll("-", ""),
+      winner.receiptCookie
+    );
     expect(authorizedReopen.status).toBe("ALREADY_CLAIMED_AUTHORIZED");
     expect(authorizedReopen.claimDetails?.claimReference).toBe(winner.claim.claimReference);
     expect(authorizedReopen.claimDetails?.fulfillmentItems).toHaveLength(1);
@@ -295,20 +305,29 @@ describe("HOME DIGITAL — Core Integration & Transaction Safety Suite", () => {
     );
     expect(completed.status).toBe("COMPLETED");
 
-    // Issue warranty replacement (1st time succeeds, marks old slot REPLACED)
-    const replacement = await issueWarrantyReplacement(
-      {
-        originalClaimId: claimed.claim.claimId,
-        issueCategory: "INVITE_EXPIRED",
-        reason: "Customer missed official invite window",
-        externalProviderRevoked: false,
-        replacementTtlHours: 24,
-      },
-      adminActor
-    );
-    expect(replacement.replacementToken.claimUrl).toContain("/claim/hd_clm_");
+    const request = {
+      originalClaimId: claimed.claim.claimId,
+      issueCategory: "INVITE_EXPIRED",
+      reason: "Customer missed official invite window",
+      externalProviderRevoked: false,
+      replacementTtlHours: 24,
+    };
+    const outcomes = await Promise.allSettled([
+      issueWarrantyReplacement(request, adminActor),
+      issueWarrantyReplacement(request, adminActor),
+    ]);
+    const successful = outcomes.filter((outcome) => outcome.status === "fulfilled");
+    const failed = outcomes.filter((outcome) => outcome.status === "rejected");
+    expect(successful).toHaveLength(1);
+    expect(failed).toHaveLength(1);
+    expect(failed[0]!.reason).toMatchObject({ code: "WARRANTY_LIMIT_REACHED" });
+    const replacement = successful[0]!.value;
+    expect(replacement.replacementToken.claimUrl).toContain("/claim/HD-");
     expect(replacement.replacementHistory.localSlotRevoked).toBe(true);
     expect(replacement.replacementHistory.externalProviderRevoked).toBe(false);
+    expect(await prisma.replacementHistory.count({ where: { originalClaimId: claimed.claim.claimId } })).toBe(1);
+    expect(await prisma.claimTransaction.findUnique({ where: { id: claimed.claim.claimId } }))
+      .toMatchObject({ replacementCount: 1 });
 
     // 2nd unauthorized repeated replacement must be blocked
     await expect(
@@ -323,6 +342,71 @@ describe("HOME DIGITAL — Core Integration & Transaction Safety Suite", () => {
         adminActor
       )
     ).rejects.toThrow(/batas penggantian/i);
+  });
+
+  it("issues one complete bulk batch during competing requests for limited stock", async () => {
+    const product = await createProduct({
+      code: `TEST-BULK-${TEST_RUN_ID}`,
+      name: "Bulk atomicity fixture",
+      description: "",
+      activationMode: "SELF_SERVICE",
+      activationInstructions: "Official voucher",
+      warrantyDays: 30,
+      maxSlotsPerToken: 1,
+      lowStockThreshold: 1,
+      isActive: true,
+    }, adminActor);
+    await addManualInventorySlots({
+      productId: product.id,
+      sourceReference: "BULK-TEST",
+      entitlementCode: "VOUCHER",
+      fulfillmentPayload: "Official voucher",
+      slotCount: 24,
+    }, adminActor);
+
+    const outcomes = await Promise.allSettled([undefined, ""].map((verifiedPaymentRef) =>
+      generateBulkClaimTokens({
+        productId: product.id,
+        quantity: 20,
+        slotCount: 1,
+        ttlHours: 24,
+        verifiedPaymentRef,
+      }, adminActor)
+    ));
+    const successful = outcomes.filter((outcome) => outcome.status === "fulfilled");
+    const failed = outcomes.filter((outcome) => outcome.status === "rejected");
+    expect(successful).toHaveLength(1);
+    expect(successful[0]!.value).toHaveLength(20);
+    expect(successful[0]!.value.every((token) => token.verifiedPaymentRef === "")).toBe(true);
+    expect(failed).toHaveLength(1);
+    expect(failed[0]!.reason).toMatchObject({ code: "INSUFFICIENT_STOCK" });
+    expect(await prisma.claimToken.count({ where: { productId: product.id } })).toBe(20);
+    expect(await prisma.inventorySlot.count({
+      where: { productId: product.id, status: InventorySlotStatus.AVAILABLE },
+    })).toBe(4);
+    expect(await prisma.stockReservation.count({
+      where: { claimToken: { productId: product.id }, status: "ACTIVE" },
+    })).toBe(20);
+
+    const original = successful[0]!.value[0]!;
+    await prisma.product.update({ where: { id: product.id }, data: { isActive: false } });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await expect(replaceLostClaimToken(original.id, "Audit replacement", 24, adminActor))
+        .rejects.toMatchObject({ code: "PRODUCT_UNAVAILABLE" });
+    }
+    expect(await prisma.claimToken.findUnique({ where: { id: original.id } }))
+      .toMatchObject({ status: ClaimTokenStatus.ACTIVE, replacedByTokenId: null });
+    expect(await prisma.stockReservation.count({
+      where: { claimTokenId: original.id, status: "ACTIVE" },
+    })).toBe(1);
+
+    await prisma.product.update({ where: { id: product.id }, data: { isActive: true } });
+    const replacement = await replaceLostClaimToken(original.id, "Audit replacement", 24, adminActor);
+    expect(await prisma.claimToken.findUnique({ where: { id: original.id } }))
+      .toMatchObject({ status: ClaimTokenStatus.REVOKED, replacedByTokenId: replacement.id });
+    expect(await prisma.stockReservation.count({
+      where: { claimToken: { productId: product.id }, status: "ACTIVE" },
+    })).toBe(20);
   });
 
   it("6. Handles expired token sweep, website notification deduplication, rate limiting, and safe CSV export", async () => {
@@ -363,6 +447,7 @@ describe("HOME DIGITAL — Core Integration & Transaction Safety Suite", () => {
     expect(csv).toContain("claim_reference");
     expect(csv).not.toContain("v1:");
     expect(csv).not.toMatch(/hd_clm_[A-Za-z0-9_-]{20,}/);
+    expect(csv).not.toMatch(/HD(?:-[0-9A-HJKMNP-TV-Z]{4}){7}/);
   });
 
   it("7. Parses structured '|' lines with whitespace trimming, optional notes, line-numbered errors, 2FA/password rejection, and decrypted structured customer fields", async () => {

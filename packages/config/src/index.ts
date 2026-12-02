@@ -103,10 +103,10 @@ const SENSITIVE_KEY_PATTERN =
 export function redactSensitive<T>(value: T): T {
   if (value === null || value === undefined) return value;
   if (typeof value === "string") {
-    if (value.startsWith("hd_clm_") || value.length > 64) {
-      return (value.startsWith("hd_clm_") ? "[REDACTED_CLAIM_TOKEN]" : value) as unknown as T;
-    }
-    return value;
+    return value.replace(
+      /\b(?:hd_clm_[\w-]+|HD(?:[\s-]*[0-9A-HJKMNP-TV-Z]){28})(?![\w-])/gi,
+      "[REDACTED_CLAIM_TOKEN]"
+    ) as unknown as T;
   }
   if (Array.isArray(value)) {
     return value.map((item) => redactSensitive(item)) as unknown as T;

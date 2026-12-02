@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "HOME DIGITAL — ChatGPT Claim Center",
+  title: "HOME DIGITAL — Portal Klaim Produk Digital",
   description:
-    "Portal pengambilan hak akses digital ChatGPT yang sah dan terverifikasi oleh HOME DIGITAL.",
+    "Portal HOME DIGITAL untuk mengambil produk digital dengan token atau tautan klaim.",
   robots: {
     index: false,
     follow: false,

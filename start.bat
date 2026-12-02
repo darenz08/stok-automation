@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 
 echo ============================================================
-echo   HOME DIGITAL — ChatGPT Claim Center (Local Launcher)
+echo   HOME DIGITAL — Portal Klaim Produk Digital (Local Launcher)
 echo ============================================================
 echo.
 

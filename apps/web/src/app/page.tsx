@@ -1,8 +1,9 @@
 "use client";
 
+import BrandHeader from "@/components/BrandHeader";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ShieldCheck, KeyRound, ArrowRight, CheckCircle2, Loader2, AlertCircle } from "lucide-react";
+import { ArrowRight, CheckCircle2, Loader2, AlertCircle } from "lucide-react";
 
 function extractClaimToken(rawInput: string): string {
   const trimmed = rawInput.trim();
@@ -26,19 +27,19 @@ export default function HomeLandingPage() {
 
     const extracted = extractClaimToken(tokenInput);
     if (!extracted) {
-      setError("Masukkan token klaim (hd_clm_...) atau paste tautan klaim dari admin HOME DIGITAL.");
+      setError("Masukkan kode atau tautan klaim dari HOME DIGITAL.");
       return;
     }
 
     if (/^(TG-VERIFIED-|PAY-|WARRANTY-)/i.test(extracted)) {
       setError(
-        "Yang Anda masukkan adalah Referensi Pembayaran, bukan Token Klaim. Masukkan token yang diawali hd_clm_... atau paste langsung tautan klaim dari admin."
+        "Yang Anda masukkan adalah Referensi Pembayaran, bukan Token Klaim. Gunakan kode atau tautan klaim dari HOME DIGITAL."
       );
       return;
     }
 
     if (extracted.length < 16) {
-      setError("Format token klaim tidak valid. Token klaim resmi diawali dengan hd_clm_...");
+      setError("Kode klaim belum lengkap. Masukkan kode lengkap atau tempel tautan klaim.");
       return;
     }
 
@@ -64,7 +65,7 @@ export default function HomeLandingPage() {
 
       if (data.status === "INVALID") {
         setError(
-          "Token klaim tidak ditemukan. Pastikan Anda menyalin seluruh token (hd_clm_...) atau tautan klaim dengan benar."
+          "Token klaim tidak ditemukan. Pastikan kode atau tautan klaim sudah lengkap."
         );
         setChecking(false);
         return;
@@ -81,35 +82,18 @@ export default function HomeLandingPage() {
     <div className="min-h-screen bg-[#071124] text-slate-100 flex flex-col justify-between">
       <header className="border-b border-slate-800/80 bg-[#09152b]/90 backdrop-blur">
         <div className="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-lg bg-[#1d6cff] flex items-center justify-center font-bold text-white shadow-lg shadow-blue-600/25">
-              HD
-            </div>
-            <div>
-              <div className="text-sm font-bold tracking-wide text-white">HOME DIGITAL</div>
-              <div className="text-xs text-slate-400">ChatGPT Claim Center</div>
-            </div>
-          </div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-300 bg-blue-500/10 border border-blue-500/25 px-3 py-1 rounded-full">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            Secure Entitlement Portal
-          </span>
+          <BrandHeader subtitle="Portal Klaim Produk Digital" />
         </div>
       </header>
 
       <main className="flex-1 flex items-center justify-center px-4 py-12">
         <div className="w-full max-w-lg">
           <div className="rounded-2xl bg-[#0d1a33] border border-slate-800 p-6 sm:p-8 shadow-2xl">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-blue-400 mb-3">
-              <KeyRound className="w-4 h-4" />
-              Pengambilan Hak Akses Terverifikasi
-            </div>
             <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-              Klaim Akses ChatGPT Anda
+              Klaim Produk Digital Anda
             </h1>
             <p className="mt-2.5 text-sm text-slate-300 leading-relaxed">
-              Masukkan token klaim rahasia (<code>hd_clm_...</code>) atau paste langsung tautan klaim
-              yang telah dikirimkan oleh administrator HOME DIGITAL setelah verifikasi pembayaran Anda.
+              Masukkan token atau tautan klaim yang kamu terima dari HOME DIGITAL.
             </p>
 
             <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -129,7 +113,7 @@ export default function HomeLandingPage() {
                     setTokenInput(e.target.value);
                     if (error) setError("");
                   }}
-                  placeholder="hd_clm_... atau https://.../claim/hd_clm_..."
+                  placeholder="Masukkan kode atau tempel tautan"
                   autoComplete="off"
                   spellCheck={false}
                   className="w-full rounded-lg bg-[#071124] border border-slate-700 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30 disabled:opacity-60"
@@ -157,7 +141,7 @@ export default function HomeLandingPage() {
                   </>
                 ) : (
                   <>
-                    Lanjutkan ke Halaman Klaim
+                    Lanjutkan Klaim
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}

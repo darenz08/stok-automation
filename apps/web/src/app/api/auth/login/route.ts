@@ -12,7 +12,7 @@ export async function POST(request: NextRequest) {
     const parsed = adminLoginSchema.parse(body);
 
     const result = await loginAdmin({
-      email: parsed.email,
+      identifier: parsed.identifier,
       password: parsed.password,
       totpCode: parsed.totpCode || undefined,
       ipAddress: ip,

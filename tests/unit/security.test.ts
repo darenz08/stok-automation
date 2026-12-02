@@ -3,6 +3,7 @@ import {
   hashPassword,
   verifyPassword,
   generateClaimToken,
+  normalizeClaimToken,
   encryptSensitive,
   decryptSensitive,
   signClaimReceipt,
@@ -26,7 +27,10 @@ describe("Security Primitives & Compliance Guards", () => {
   it("generates CSPRNG claim tokens with >= 128-bit entropy and stores SHA-256 hash", () => {
     const t1 = generateClaimToken();
     const t2 = generateClaimToken();
-    expect(t1.rawToken).toMatch(/^hd_clm_[A-Za-z0-9_-]{43}$/);
+    expect(t1.rawToken).toMatch(/^HD(?:-[0-9A-HJKMNP-TV-Z]{4}){7}$/);
+    expect(normalizeClaimToken(t1.rawToken.toLowerCase().replaceAll("-", " "))).toBe(t1.rawToken);
+    expect(normalizeClaimToken(t1.rawToken.replaceAll("-", ""))).toBe(t1.rawToken);
+    expect(normalizeClaimToken(" hd_clm_MiXeD_case ")).toBe("hd_clm_MiXeD_case");
     expect(t1.rawToken).not.toBe(t2.rawToken);
     expect(t1.tokenHash).toBe(sha256Hex(t1.rawToken));
     expect(t1.tokenHash).toHaveLength(64);

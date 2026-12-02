@@ -6,6 +6,7 @@ node_modules/
 # Next.js
 apps/web/.next/
 apps/web/out/
+apps/web/next-env.d.ts
 
 # Build outputs
 dist/
@@ -14,17 +15,17 @@ build/
 
 # Environment files (NEVER commit real secrets)
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-.env.production
+.env.*
+!.env.example
 
 # Database & Backups
 *.sql
 *.sql.gz
 *.sql.gz.enc
+*.sql.gz.enc.*
 *.dump
+*.pgdump
+*.backup
 backups/
 pgdata/
 
@@ -33,6 +34,7 @@ pgdata/
 *.key
 *.crt
 *.p12
+*.pfx
 
 # Logs & Testing
 logs/

@@ -30,7 +30,7 @@ async function shouldStartWeb() {
         signal: AbortSignal.timeout(10000),
       });
       const html = await response.text();
-      if (response.ok && html.includes("HOME DIGITAL") && html.includes("ChatGPT Claim Center")) {
+      if (response.ok && html.includes("HOME DIGITAL") && (html.includes("Portal Klaim Produk Digital") || html.includes("ChatGPT Claim Center"))) {
         console.log("Portal sudah berjalan. Buka http://localhost:3100");
         return false;
       }

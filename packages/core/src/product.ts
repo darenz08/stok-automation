@@ -6,6 +6,7 @@ export async function listProducts(includeInactive = true) {
   const products = await prisma.product.findMany({
     where: includeInactive ? {} : { isActive: true },
     orderBy: { createdAt: "desc" },
+    include: { _count: { select: { batches: true, slots: true, tokens: true } } },
   });
 
   const counts = await prisma.inventorySlot.groupBy({
@@ -20,10 +21,11 @@ export async function listProducts(includeInactive = true) {
     countMap.set(row.productId, entry);
   }
 
-  return products.map((p) => {
+  return products.map(({ _count, ...p }) => {
     const stats = countMap.get(p.id) ?? {};
     return {
       ...p,
+      canDelete: _count.batches === 0 && _count.slots === 0 && _count.tokens === 0,
       stockStats: {
         available: stats[InventorySlotStatus.AVAILABLE] ?? 0,
         reserved: stats[InventorySlotStatus.RESERVED] ?? 0,
@@ -33,6 +35,31 @@ export async function listProducts(includeInactive = true) {
         replaced: stats[InventorySlotStatus.REPLACED] ?? 0,
       },
     };
+  });
+}
+
+export async function deleteUnusedProduct(productId: string, actor: { id: string; label: string }) {
+  return prisma.$transaction(async (tx) => {
+    // Hold the parent lock while checking relations to serialize with new foreign-key references.
+    await tx.$queryRaw`SELECT id FROM "Product" WHERE id = ${productId}::uuid FOR UPDATE`;
+    const product = await tx.product.findUnique({
+      where: { id: productId },
+      select: { code: true, name: true, _count: { select: { batches: true, slots: true, tokens: true } } },
+    });
+    if (!product) throw new AppError("PRODUCT_NOT_FOUND", "Produk tidak ditemukan.", 404);
+    if (product._count.batches || product._count.slots || product._count.tokens) {
+      throw new AppError("PRODUCT_IN_USE", "Produk ini punya batch, stok, token, atau riwayat klaim. Gunakan Arsipkan.", 409);
+    }
+    await tx.product.delete({ where: { id: productId } });
+    await recordAuditLog({
+      actorType: AuditActorType.ADMIN_WEB,
+      actorId: actor.id,
+      actorLabel: actor.label,
+      action: "PRODUCT_DELETED",
+      entityType: "Product",
+      entityId: productId,
+      metadata: { code: product.code, name: product.name },
+    }, tx);
   });
 }
 

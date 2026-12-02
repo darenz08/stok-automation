@@ -9,7 +9,7 @@ import { getEnv } from "@home-digital/config";
 import { AppError } from "./errors.js";
 import { recordAuditLog } from "./audit.js";
 import { enqueueNotification } from "./notification.js";
-import { generateSingleClaimToken } from "./token.js";
+import { issueClaimTokenInTransaction, sweepExpiredTokensAndReservations } from "./token.js";
 
 /**
  * Processes an authorized warranty replacement for a previous claim:
@@ -32,51 +32,54 @@ export async function issueWarrantyReplacement(
 ) {
   const maxReplacements = getEnv().MAX_WARRANTY_REPLACEMENTS_PER_CLAIM;
 
-  const originalClaim = await prisma.claimTransaction.findUnique({
-    where: { id: input.originalClaimId },
-    include: {
-      claimToken: { include: { product: true } },
-      slots: { include: { inventorySlot: true } },
-    },
-  });
+  await sweepExpiredTokensAndReservations();
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "ClaimTransaction" WHERE id = ${input.originalClaimId}::uuid FOR UPDATE`;
+    const originalClaim = await tx.claimTransaction.findUnique({
+      where: { id: input.originalClaimId },
+      include: {
+        claimToken: { include: { product: true } },
+        slots: { include: { inventorySlot: true } },
+      },
+    });
 
-  if (!originalClaim) {
-    throw new AppError("CLAIM_NOT_FOUND", "Data klaim lama tidak ditemukan.", 404);
-  }
+    if (!originalClaim) {
+      throw new AppError("CLAIM_NOT_FOUND", "Data klaim lama tidak ditemukan.", 404);
+    }
 
-  if (originalClaim.replacementCount >= maxReplacements) {
-    throw new AppError(
-      "WARRANTY_LIMIT_REACHED",
-      `Batas penggantian garansi (${maxReplacements}x) untuk klaim ${originalClaim.claimReference} sudah tercapai.`,
-      409
+    if (originalClaim.replacementCount >= maxReplacements) {
+      throw new AppError(
+        "WARRANTY_LIMIT_REACHED",
+        `Batas penggantian garansi (${maxReplacements}x) untuk klaim ${originalClaim.claimReference} sudah tercapai.`,
+        409
+      );
+    }
+
+    if (originalClaim.warrantyExpiresAt && originalClaim.warrantyExpiresAt < new Date()) {
+      throw new AppError(
+        "WARRANTY_EXPIRED",
+        `Masa garansi untuk klaim ${originalClaim.claimReference} telah berakhir.`,
+        410
+      );
+    }
+
+    // Generate fresh replacement token (atomically checks and reserves available FIFO stock)
+    const replacementToken = await issueClaimTokenInTransaction(
+      tx,
+      {
+        productId: originalClaim.claimToken.productId,
+        slotCount: originalClaim.claimToken.slotCount,
+        ttlHours: input.replacementTtlHours,
+        customerReference: originalClaim.claimToken.customerReference,
+        verifiedPaymentRef: `WARRANTY-${originalClaim.claimReference}`,
+        notes: `Penggantian garansi untuk ${originalClaim.claimReference}: ${input.reason}`,
+      },
+      actor
     );
-  }
 
-  if (originalClaim.warrantyExpiresAt && originalClaim.warrantyExpiresAt < new Date()) {
-    throw new AppError(
-      "WARRANTY_EXPIRED",
-      `Masa garansi untuk klaim ${originalClaim.claimReference} telah berakhir.`,
-      410
-    );
-  }
+    const oldSlotIds = originalClaim.slots.map((s) => s.inventorySlotId);
+    const now = new Date();
 
-  // Generate fresh replacement token (atomically checks and reserves available FIFO stock)
-  const replacementToken = await generateSingleClaimToken(
-    {
-      productId: originalClaim.claimToken.productId,
-      slotCount: originalClaim.claimToken.slotCount,
-      ttlHours: input.replacementTtlHours,
-      customerReference: originalClaim.claimToken.customerReference,
-      verifiedPaymentRef: `WARRANTY-${originalClaim.claimReference}`,
-      notes: `Penggantian garansi untuk ${originalClaim.claimReference}: ${input.reason}`,
-    },
-    actor
-  );
-
-  const oldSlotIds = originalClaim.slots.map((s) => s.inventorySlotId);
-  const now = new Date();
-
-  const record = await prisma.$transaction(async (tx) => {
     const warranty = await tx.warrantyRequest.create({
       data: {
         claimTransactionId: originalClaim.id,
@@ -154,14 +157,8 @@ export async function issueWarrantyReplacement(
       tx
     );
 
-    return { warranty, history };
+    return { warrantyRequest: warranty, replacementHistory: history, replacementToken };
   });
-
-  return {
-    warrantyRequest: record.warranty,
-    replacementHistory: record.history,
-    replacementToken,
-  };
 }
 
 export async function listWarrantyReplacements(params: { page?: number; pageSize?: number }) {

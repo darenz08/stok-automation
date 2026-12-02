@@ -1,12 +1,13 @@
 "use client";
 
+import BrandHeader from "@/components/BrandHeader";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Shield, Lock, Loader2, KeyRound } from "lucide-react";
+import { Lock, Loader2, KeyRound } from "lucide-react";
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [requiresTotp, setRequiresTotp] = useState(false);
@@ -22,7 +23,7 @@ export default function AdminLoginPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          email: email.trim(),
+          identifier: identifier.trim(),
           password,
           ...(requiresTotp ? { totpCode: totpCode.trim() } : {}),
         }),
@@ -48,30 +49,25 @@ export default function AdminLoginPage() {
   return (
     <div className="min-h-screen bg-[#060d1b] text-slate-100 flex items-center justify-center px-4">
       <div className="w-full max-w-md rounded-2xl bg-[#0d182d] border border-slate-800 p-8 shadow-2xl">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="h-10 w-10 rounded-xl bg-[#1d6cff] flex items-center justify-center text-white shadow-lg shadow-blue-600/30">
-            <Shield className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="text-base font-bold text-white">HOME DIGITAL Admin</div>
-            <div className="text-xs text-slate-400">ChatGPT Claim Center Control Plane</div>
-          </div>
-        </div>
+        <div className="mb-6"><BrandHeader subtitle="Masuk Admin" /></div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="admin-email" className="block text-xs font-semibold text-slate-300 mb-1.5">
-              Email Administrator
+            <label htmlFor="admin-identifier" className="block text-xs font-semibold text-slate-300 mb-1.5">
+              Email atau Username
             </label>
             <input
-              id="admin-email"
-              type="email"
+              id="admin-identifier"
+              type="text"
               required
+              maxLength={160}
+              autoCapitalize="none"
+              spellCheck={false}
               autoComplete="username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
               className="w-full rounded-lg bg-[#060d1b] border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:border-blue-500 focus:outline-none"
-              placeholder="admin@homedigital.local"
+              placeholder="Masukkan email atau username"
             />
           </div>
 

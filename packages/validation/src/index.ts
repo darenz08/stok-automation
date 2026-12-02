@@ -4,8 +4,11 @@ import { z } from "zod";
 // Auth & Admin Schemas
 // ============================================================================
 
-export const adminLoginSchema = z.object({
-  email: z.string().trim().email("Email tidak valid").max(160),
+const adminUsernameSchema = z.string().trim().toLowerCase()
+  .regex(/^[a-z0-9][a-z0-9._-]{2,31}$/, "Username harus 3–32 karakter (huruf, angka, titik, garis bawah, atau tanda hubung).");
+
+const adminEmailSchema = z.string().trim().email("Email tidak valid").max(160);
+const adminLoginCredentials = z.object({
   password: z.string().min(8, "Password minimal 8 karakter").max(128),
   totpCode: z
     .string()
@@ -15,8 +18,15 @@ export const adminLoginSchema = z.object({
     .or(z.literal("")),
 });
 
+export const adminLoginSchema = z.union([
+  adminLoginCredentials.extend({ identifier: z.union([adminEmailSchema, adminUsernameSchema]) }),
+  adminLoginCredentials.extend({ email: adminEmailSchema })
+    .transform(({ email, ...credentials }) => ({ ...credentials, identifier: email })),
+]);
+
 export const createAdminSchema = z.object({
   email: z.string().trim().email().max(160),
+  username: adminUsernameSchema.or(z.literal("")).optional(),
   name: z.string().trim().min(2).max(120),
   password: z
     .string()
@@ -52,6 +62,11 @@ export const productSchema = z.object({
   maxSlotsPerToken: z.coerce.number().int().min(1).max(20).default(1),
   lowStockThreshold: z.coerce.number().int().min(1).max(500).default(5),
   isActive: z.boolean().default(true),
+});
+
+export const simpleProductSchema = z.object({
+  name: productSchema.shape.name,
+  durationDays: z.number().int().positive(),
 });
 
 // ============================================================================
@@ -94,7 +109,9 @@ export const generateTokenSchema = z.object({
   slotCount: z.coerce.number().int().min(1).max(20).default(1),
   ttlHours: z.coerce.number().int().min(1).max(720).default(24),
   customerReference: z.string().trim().max(160).optional().default(""),
-  verifiedPaymentRef: z.string().trim().min(2, "Referensi pembayaran terverifikasi wajib diisi").max(160),
+  verifiedPaymentRef: z.string().trim().max(160)
+    .refine((value) => value.length === 0 || value.length >= 2, "Referensi pembayaran minimal 2 karakter jika diisi.")
+    .default(""),
   notes: z.string().trim().max(500).optional().default(""),
 });
 

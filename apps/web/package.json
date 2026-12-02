@@ -7,7 +7,7 @@
     "build": "next build --webpack",
     "start": "next start -p 3100",
     "lint": "eslint src",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "next typegen --webpack && tsc --noEmit"
   },
   "dependencies": {
     "@home-digital/config": "*",

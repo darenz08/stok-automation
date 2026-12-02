@@ -1,4 +1,4 @@
-import { prisma, AuditActorType } from "@home-digital/database";
+import { prisma, AuditActorType, Prisma } from "@home-digital/database";
 import { getEnv, Permission, hasPermission } from "@home-digital/config";
 import {
   verifyPassword,
@@ -37,8 +37,7 @@ export function assertAdminPermission(admin: AuthenticatedAdmin, permission: Per
   }
 }
 
-export async function loginAdmin(input: {
-  email: string;
+export async function loginAdmin(input: ({ email: string } | { identifier: string }) & {
   password: string;
   totpCode?: string;
   ipAddress?: string;
@@ -54,10 +53,15 @@ export async function loginAdmin(input: {
     }
 > {
   const env = getEnv();
-  const normalizedEmail = input.email.trim().toLowerCase();
-
-  // Production guard: default development admin account cannot be used in production
-  if (env.NODE_ENV === "production" && normalizedEmail === "admin@homedigital.local") {
+  const identifier = ("identifier" in input ? input.identifier : input.email).trim().toLowerCase();
+  const isEmail = identifier.includes("@");
+  const defaultAdminEmail = "admin@homedigital.local";
+  const admin = await prisma.adminUser.findUnique({
+    where: isEmail ? { email: identifier } : { username: identifier },
+    include: { role: true },
+  });
+  if (env.NODE_ENV === "production" &&
+      (identifier === defaultAdminEmail || admin?.email.toLowerCase() === defaultAdminEmail)) {
     throw new AppError(
       "DEFAULT_ADMIN_BLOCKED",
       "Akun administrator default tidak diizinkan pada lingkungan production.",
@@ -65,13 +69,8 @@ export async function loginAdmin(input: {
     );
   }
 
-  const admin = await prisma.adminUser.findUnique({
-    where: { email: normalizedEmail },
-    include: { role: true },
-  });
-
   if (!admin || !admin.isActive) {
-    throw new AppError("INVALID_CREDENTIALS", "Email atau password tidak valid.", 401);
+    throw new AppError("INVALID_CREDENTIALS", "Identitas login atau password tidak valid.", 401);
   }
 
   // Brute-force lockout check
@@ -116,7 +115,7 @@ export async function loginAdmin(input: {
       });
     }
 
-    throw new AppError("INVALID_CREDENTIALS", "Email atau password tidak valid.", 401);
+    throw new AppError("INVALID_CREDENTIALS", "Identitas login atau password tidak valid.", 401);
   }
 
   // TOTP 2FA verification if enabled
@@ -283,7 +282,7 @@ export async function confirmTotpEnable(admin: AuthenticatedAdmin, code: string)
 }
 
 export async function createAdminUser(
-  input: { email: string; name: string; password: string; roleCode: string },
+  input: { email: string; username?: string; name: string; password: string; roleCode: string },
   actor: AuthenticatedAdmin
 ) {
   assertAdminPermission(actor, "admins:write");
@@ -300,12 +299,18 @@ export async function createAdminUser(
   const created = await prisma.adminUser.create({
     data: {
       email: normalizedEmail,
+      username: input.username?.trim().toLowerCase() || null,
       name: input.name,
       passwordHash,
       roleId: role.id,
       isActive: true,
     },
     include: { role: true },
+  }).catch((error) => {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw new AppError("DUPLICATE_ADMIN", "Email atau username administrator sudah terdaftar.", 409);
+    }
+    throw error;
   });
   await recordAuditLog({
     actorType: AuditActorType.ADMIN_WEB,
@@ -319,6 +324,7 @@ export async function createAdminUser(
   return {
     id: created.id,
     email: created.email,
+    username: created.username,
     name: created.name,
     roleCode: created.role.code,
     roleName: created.role.name,

@@ -92,6 +92,9 @@ export async function previewInventoryImport(input: {
   if (!product) {
     throw new AppError("PRODUCT_NOT_FOUND", "Produk tidak ditemukan.", 404);
   }
+  if (!product.isActive) {
+    throw new AppError("PRODUCT_INACTIVE", "Aktifkan produk kembali sebelum menambah stok.", 409);
+  }
 
   const allowDuplicates = Boolean(input.allowDuplicateLines);
   const rawLines = input.rawContent.split(/\r?\n/);
@@ -340,6 +343,9 @@ export async function addManualInventorySlots(
   const product = await prisma.product.findUnique({ where: { id: input.productId } });
   if (!product) {
     throw new AppError("PRODUCT_NOT_FOUND", "Produk tidak ditemukan.", 404);
+  }
+  if (!product.isActive) {
+    throw new AppError("PRODUCT_INACTIVE", "Aktifkan produk kembali sebelum menambah stok.", 409);
   }
 
   assertAuthorizedFulfillmentPayload(input.entitlementCode);

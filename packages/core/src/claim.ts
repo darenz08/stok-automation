@@ -12,6 +12,7 @@ import {
 } from "@home-digital/database";
 import {
   sha256Hex,
+  normalizeClaimToken,
   decryptSensitive,
   signClaimReceipt,
   verifyClaimReceipt,
@@ -80,7 +81,7 @@ export async function lookupClaimToken(
     return { status: "INVALID" };
   }
 
-  const tokenHash = sha256Hex(rawToken.trim());
+  const tokenHash = sha256Hex(normalizeClaimToken(rawToken));
   const token = await prisma.claimToken.findUnique({
     where: { tokenHash },
     include: {
@@ -175,7 +176,7 @@ export async function redeemClaimToken(input: {
   ipAddress?: string;
   userAgent?: string;
 }) {
-  const tokenHash = sha256Hex(input.rawToken.trim());
+  const tokenHash = sha256Hex(normalizeClaimToken(input.rawToken));
   const ipHash = input.ipAddress ? sha256Hex(input.ipAddress) : null;
   const now = new Date();
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import BrandHeader from "@/components/BrandHeader";
+import { useState, useEffect, useCallback, useRef, Fragment } from "react";
 import { useRouter } from "next/navigation";
 import {
   LayoutDashboard,
@@ -19,8 +20,6 @@ import {
   Sun,
   Moon,
   RefreshCw,
-  Copy,
-  Check,
   Download,
   Menu,
   X,
@@ -60,18 +59,18 @@ type MenuId =
   | "settings";
 
 const MENU_ITEMS: Array<{ id: MenuId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: "overview", label: "Overview", icon: LayoutDashboard },
-  { id: "products", label: "Product Configuration", icon: Package },
-  { id: "inventory", label: "Inventory Management", icon: Boxes },
-  { id: "tokens", label: "Claim Token Management", icon: KeyRound },
-  { id: "claims", label: "Customer Claims", icon: ClipboardCheck },
-  { id: "reservations", label: "Reservation Management", icon: BookmarkCheck },
-  { id: "warranty", label: "Warranty & Replacement", icon: ShieldAlert },
-  { id: "admins", label: "Administrator Management", icon: Users },
-  { id: "notifications", label: "Notification Center", icon: Bell },
-  { id: "audit", label: "Audit Logs", icon: FileSearch },
-  { id: "health", label: "System Health", icon: Activity },
-  { id: "settings", label: "Settings", icon: Settings },
+  { id: "overview", label: "Ringkasan", icon: LayoutDashboard },
+  { id: "products", label: "Produk", icon: Package },
+  { id: "inventory", label: "Stok", icon: Boxes },
+  { id: "tokens", label: "Token Klaim", icon: KeyRound },
+  { id: "claims", label: "Klaim Pelanggan", icon: ClipboardCheck },
+  { id: "reservations", label: "Reservasi", icon: BookmarkCheck },
+  { id: "warranty", label: "Garansi", icon: ShieldAlert },
+  { id: "admins", label: "Akun Admin", icon: Users },
+  { id: "notifications", label: "Notifikasi", icon: Bell },
+  { id: "audit", label: "Log Aktivitas", icon: FileSearch },
+  { id: "health", label: "Status Sistem", icon: Activity },
+  { id: "settings", label: "Pengaturan", icon: Settings },
 ];
 
 export function formatWib(iso: string | null | undefined): string {
@@ -129,6 +128,9 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
   // Shared state
   const [overview, setOverview] = useState<any>(null);
   const [products, setProducts] = useState<any[]>([]);
+  const activeProducts = products.filter((product) => product.isActive);
+  const [showArchivedProducts, setShowArchivedProducts] = useState(false);
+  const [changingProductId, setChangingProductId] = useState<string | null>(null);
   const [inventory, setInventory] = useState<any>({ items: [], total: 0 });
   const [tokens, setTokens] = useState<any>({ items: [], total: 0 });
   const [claims, setClaims] = useState<any>({ items: [], total: 0 });
@@ -143,27 +145,19 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
   const [claimSearch, setClaimSearch] = useState("");
 
   // Forms
-  const [newProduct, setNewProduct] = useState({
-    code: "",
-    name: "",
-    description: "",
-    activationMode: "ADMIN_ASSISTED",
-    activationInstructions: "Masukkan email pribadi Anda. Admin akan memproses aktivasi resmi.",
-    warrantyDays: 30,
-    maxSlotsPerToken: 5,
-    lowStockThreshold: 5,
-  });
+  const [newProduct, setNewProduct] = useState({ name: "", durationDays: "30" });
+  const [productGuide, setProductGuide] = useState<{ id: string; name: string; text: string } | null>(null);
+  const [productNameDraft, setProductNameDraft] = useState<{ id: string; name: string } | null>(null);
+  const [savingProductGuide, setSavingProductGuide] = useState(false);
 
   const [manualSlot, setManualSlot] = useState({
     productId: "",
-    sourceReference: "",
-    entitlementCode: "",
-    fulfillmentPayload: "",
-    slotCount: 1,
-    allowDuplicateReference: true,
-    expiresAt: "",
-    internalNotes: "",
+    email: "",
+    accessCode: "",
+    supportLink: "",
+    notes: "",
   });
+  const [savingSingleSlot, setSavingSingleSlot] = useState(false);
 
   const [importForm, setImportForm] = useState({
     productId: "",
@@ -173,7 +167,17 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
     internalNotes: "",
     allowDuplicateLines: true,
   });
-  const [importPreview, setImportPreview] = useState<any>(null);
+  const [preview, setImportPreview] = useState<{ form: typeof importForm; result: any } | null>(null);
+  const importPreview = preview?.form === importForm ? preview.result : null;
+  const previewRequest = useRef(0);
+  const commitInFlight = useRef(false);
+  const [committingImport, setCommittingImport] = useState(false);
+
+  function editImportForm(next: typeof importForm) {
+    previewRequest.current++;
+    setImportPreview(null);
+    setImportForm(next);
+  }
 
   const [tokenForm, setTokenForm] = useState({
     productId: "",
@@ -220,13 +224,15 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
 
   const loadProducts = useCallback(async () => {
     const data = await apiFetch("/api/admin/products");
-    setProducts(data.items || []);
-    if (data.items?.length > 0) {
-      const firstId = data.items[0].id;
-      setManualSlot((p) => (p.productId ? p : { ...p, productId: firstId }));
-      setImportForm((p) => (p.productId ? p : { ...p, productId: firstId }));
-      setTokenForm((p) => (p.productId ? p : { ...p, productId: firstId }));
-    }
+    const items = data.items || [];
+    setProducts(items);
+    const active = items.filter((product: { isActive: boolean }) => product.isActive);
+    const selectedId = (id: string) => id
+      ? (active.some((product: { id: string }) => product.id === id) ? id : "")
+      : active[0]?.id ?? "";
+    setManualSlot((p) => p.productId === selectedId(p.productId) ? p : { ...p, productId: selectedId(p.productId) });
+    setImportForm((p) => p.productId === selectedId(p.productId) ? p : { ...p, productId: selectedId(p.productId) });
+    setTokenForm((p) => p.productId === selectedId(p.productId) ? p : { ...p, productId: selectedId(p.productId) });
   }, [apiFetch]);
 
   const refreshActiveTab = useCallback(async () => {
@@ -287,65 +293,179 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
     try {
       await apiFetch("/api/admin/products", {
         method: "POST",
-        body: JSON.stringify(newProduct),
+        body: JSON.stringify({ name: newProduct.name, durationDays: Number(newProduct.durationDays) }),
       });
       showToast("success", "Produk berhasil ditambahkan.");
-      setNewProduct({ ...newProduct, code: "", name: "", description: "" });
+      setNewProduct({ name: "", durationDays: "30" });
       await loadProducts();
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : "Gagal menambah produk.");
     }
   }
 
+  async function handleSaveProductGuide(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!productGuide || savingProductGuide) return;
+    setSavingProductGuide(true);
+    try {
+      const { item } = await apiFetch(`/api/admin/products/${productGuide.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ activationInstructions: productGuide.text }),
+      });
+      setProducts((current) => current.map((product) =>
+        product.id === item.id ? { ...product, activationInstructions: item.activationInstructions } : product
+      ));
+      setProductGuide(null);
+      showToast("success", "Panduan produk berhasil disimpan.");
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : "Gagal menyimpan panduan produk.");
+    } finally {
+      setSavingProductGuide(false);
+    }
+  }
+
+  async function handleProductArchive(product: { id: string; name: string; isActive: boolean }) {
+    if (changingProductId) return;
+    const archive = product.isActive;
+    if (archive && !window.confirm(`Arsipkan "${product.name}"? Produk akan hilang dari pilihan stok dan token baru. Token yang sudah terbit tetap dapat dipakai sesuai status dan masa berlakunya.`)) return;
+    setChangingProductId(product.id);
+    try {
+      await apiFetch(`/api/admin/products/${product.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ isActive: !archive }),
+      });
+      setProducts((current) => current.map((item) =>
+        item.id === product.id ? { ...item, isActive: !archive } : item
+      ));
+      if (archive) {
+        if (productGuide?.id === product.id) setProductGuide(null);
+        if (productNameDraft?.id === product.id) setProductNameDraft(null);
+        if (manualSlot.productId === product.id) setManualSlot({ ...manualSlot, productId: "" });
+        if (importForm.productId === product.id) editImportForm({ ...importForm, productId: "" });
+        if (tokenForm.productId === product.id) setTokenForm({ ...tokenForm, productId: "" });
+      }
+      showToast("success", archive ? "Produk diarsipkan." : "Produk diaktifkan kembali.");
+    } catch (error) {
+      showToast("error", error instanceof Error ? error.message : "Gagal mengubah status produk.");
+    } finally {
+      setChangingProductId(null);
+    }
+  }
+
+  async function handleRenameProduct(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!productNameDraft || changingProductId) return;
+    const { id, name } = productNameDraft;
+    setChangingProductId(id);
+    try {
+      const { item } = await apiFetch(`/api/admin/products/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name }),
+      });
+      setProducts((current) => current.map((product) =>
+        product.id === id ? { ...product, name: item.name } : product
+      ));
+      setGeneratedTokens((current) => current.map((token) =>
+        token.productId === id ? { ...token, productName: item.name } : token
+      ));
+      setProductNameDraft(null);
+      showToast("success", "Nama produk berhasil disimpan.");
+    } catch (error) {
+      showToast("error", error instanceof Error ? error.message : "Gagal menyimpan nama produk.");
+    } finally {
+      setChangingProductId(null);
+    }
+  }
+
+  async function handleDeleteProduct(product: { id: string; name: string }) {
+    if (changingProductId || !window.confirm(`Hapus permanen "${product.name}"? Tindakan ini tidak bisa dibatalkan.`)) return;
+    setChangingProductId(product.id);
+    try {
+      await apiFetch(`/api/admin/products/${product.id}`, { method: "DELETE" });
+      setProducts((current) => current.filter((item) => item.id !== product.id));
+      if (productGuide?.id === product.id) setProductGuide(null);
+      if (productNameDraft?.id === product.id) setProductNameDraft(null);
+      if (manualSlot.productId === product.id) setManualSlot({ ...manualSlot, productId: "" });
+      if (importForm.productId === product.id) editImportForm({ ...importForm, productId: "" });
+      if (tokenForm.productId === product.id) setTokenForm({ ...tokenForm, productId: "" });
+      showToast("success", "Produk dihapus permanen.");
+    } catch (error) {
+      showToast("error", error instanceof Error ? error.message : "Gagal menghapus produk.");
+    } finally {
+      setChangingProductId(null);
+    }
+  }
+
   async function handleAddManualSlot(e: React.FormEvent) {
     e.preventDefault();
+    if (savingSingleSlot) return;
+    const fields = [manualSlot.email, manualSlot.accessCode, manualSlot.supportLink, manualSlot.notes];
+    if (fields.some((field) => /[|\r\n]/.test(field))) {
+      showToast("error", "Isi setiap kolom dalam satu baris tanpa tanda |.");
+      return;
+    }
+    setSavingSingleSlot(true);
     try {
-      const payload = {
-        ...manualSlot,
-        expiresAt: manualSlot.expiresAt ? new Date(manualSlot.expiresAt).toISOString() : null,
-      };
-      const res = await apiFetch("/api/admin/inventory", {
+      await apiFetch("/api/admin/inventory/import", {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          productId: manualSlot.productId,
+          format: "PIPE_STRUCTURED",
+          rawContent: fields.join(" | "),
+          defaultSourceReference: "INPUT_SATUAN",
+          allowDuplicateLines: true,
+          commit: true,
+        }),
       });
-      showToast("success", `${res.createdCount} slot inventaris berhasil disimpan.`);
-      setManualSlot({
-        ...manualSlot,
-        entitlementCode: "",
-        fulfillmentPayload: "",
-        internalNotes: "",
-      });
+      showToast("success", "1 slot stok berhasil disimpan.");
+      setManualSlot((current) => current === manualSlot
+        ? { ...current, email: "", accessCode: "", supportLink: "", notes: "" }
+        : current);
       await refreshActiveTab();
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : "Gagal menyimpan slot.");
+    } finally {
+      setSavingSingleSlot(false);
     }
   }
 
   async function handlePreviewImport() {
+    if (commitInFlight.current) return;
+    const request = ++previewRequest.current;
+    setImportPreview(null);
     try {
       const res = await apiFetch("/api/admin/inventory/import", {
         method: "POST",
         body: JSON.stringify({ ...importForm, commit: false }),
       });
-      setImportPreview(res);
+      if (request !== previewRequest.current) return;
+      setImportPreview({ form: importForm, result: res });
       showToast("success", `Preview selesai: ${res.summary.validCount} valid, ${res.summary.invalidCount} bermasalah.`);
     } catch (err) {
-      showToast("error", err instanceof Error ? err.message : "Gagal memproses preview.");
+      if (request === previewRequest.current) {
+        showToast("error", err instanceof Error ? err.message : "Gagal memproses preview.");
+      }
     }
   }
 
   async function handleCommitImport() {
+    if (commitInFlight.current || !preview || preview.form !== importForm || !importPreview.summary.validCount) return;
+    commitInFlight.current = true;
+    setCommittingImport(true);
     try {
       const res = await apiFetch("/api/admin/inventory/import", {
         method: "POST",
-        body: JSON.stringify({ ...importForm, commit: true }),
+        body: JSON.stringify({ ...preview.form, commit: true }),
       });
       showToast("success", `${res.importedCount} slot berhasil diimpor ke database.`);
       setImportPreview(null);
-      setImportForm({ ...importForm, rawContent: "" });
+      setImportForm((current) => current === preview.form ? { ...current, rawContent: "" } : current);
       await refreshActiveTab();
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : "Gagal menyimpan import.");
+    } finally {
+      commitInFlight.current = false;
+      setCommittingImport(false);
     }
   }
 
@@ -354,7 +474,12 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
     try {
       const res = await apiFetch("/api/admin/tokens", {
         method: "POST",
-        body: JSON.stringify(tokenForm),
+        body: JSON.stringify({
+          ...tokenForm,
+          quantity: tokenForm.quantity || 1,
+          slotCount: tokenForm.slotCount || 1,
+          ttlHours: tokenForm.ttlHours || 24,
+        }),
       });
       setGeneratedTokens(res.tokens || []);
       showToast("success", `${(res.tokens || []).length} claim token berhasil diterbitkan & stok direservasi.`);
@@ -399,7 +524,7 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
   async function handleCompleteActivation(claimId: string, status: "COMPLETED" | "FAILED") {
     const proof = window.prompt(
       status === "COMPLETED"
-        ? "Masukkan bukti/referensi undangan resmi ChatGPT yang telah dikirim:"
+        ? "Masukkan bukti atau referensi undangan resmi yang telah dikirim:"
         : "Masukkan alasan kegagalan aktivasi:"
     );
     if (!proof || proof.trim().length < 3) return;
@@ -430,15 +555,7 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
         }`}
       >
         <div className="p-5 border-b border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-lg bg-[#1d6cff] flex items-center justify-center font-bold text-white shadow-lg shadow-blue-600/25">
-              HD
-            </div>
-            <div>
-              <div className="text-sm font-bold text-white">HOME DIGITAL</div>
-              <div className="text-[11px] text-slate-400">ChatGPT Claim Center</div>
-            </div>
-          </div>
+          <BrandHeader subtitle="Dashboard Admin" />
           <button
             type="button"
             className="lg:hidden text-slate-400 hover:text-white"
@@ -448,27 +565,34 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto p-3 space-y-1">
-          {MENU_ITEMS.map((item) => {
+        <nav aria-label="Menu admin" className="flex-1 overflow-y-auto p-3 space-y-1">
+          {MENU_ITEMS.map((item, index) => {
             const Icon = item.icon;
             const active = activeMenu === item.id;
             return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setActiveMenu(item.id);
-                  setMobileNavOpen(false);
-                }}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition cursor-pointer ${
-                  active
-                    ? "bg-[#1d6cff] text-white shadow-md shadow-blue-600/25"
-                    : "text-slate-300 hover:bg-slate-800/70 hover:text-white"
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </button>
+              <Fragment key={item.id}>
+                {(index === 0 || item.id === "admins") && (
+                  <div className="px-3 pt-3 pb-1 text-[11px] font-semibold text-slate-400">
+                    {index === 0 ? "Operasional" : "Administrasi"}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => {
+                    setActiveMenu(item.id);
+                    setMobileNavOpen(false);
+                  }}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition cursor-pointer ${
+                    active
+                      ? "bg-[#1d6cff] text-white shadow-md shadow-blue-600/25"
+                      : "text-slate-300 hover:bg-slate-800/70 hover:text-white"
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              </Fragment>
             );
           })}
         </nav>
@@ -513,14 +637,14 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
             </h1>
           </div>
           <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
-            <span className="hidden sm:inline">Timezone: Asia/Jakarta (WIB)</span>
+            <span className="hidden sm:inline">Waktu WIB</span>
             <button
               type="button"
               onClick={refreshActiveTab}
               className="hd-btn-secondary inline-flex items-center gap-1.5 !py-1.5 !px-3 !text-xs"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-              Refresh
+              Muat Ulang
             </button>
           </div>
         </header>
@@ -546,7 +670,7 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
                   <button className="hd-btn-primary" onClick={() => setActiveMenu("inventory")}>Tambah Stok</button>
                 )}
                 {initialAdmin.permissions.includes("tokens:write") && (
-                  <button className="hd-btn-primary" onClick={() => setActiveMenu("tokens")}>Generate Token</button>
+                  <button className="hd-btn-primary" onClick={() => setActiveMenu("tokens")}>Buat Token</button>
                 )}
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -621,72 +745,31 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
           {activeMenu === "products" && (
             <div className="grid lg:grid-cols-3 gap-6">
               <form onSubmit={handleCreateProduct} className="hd-card p-5 space-y-3">
-                <h2 className="text-sm font-bold">Tambah Konfigurasi Produk ChatGPT</h2>
-                <input
-                  className="hd-input"
-                  placeholder="Kode Produk (mis. CHATGPT-TEAM-1M)"
-                  value={newProduct.code}
-                  onChange={(e) => setNewProduct({ ...newProduct, code: e.target.value.toUpperCase() })}
-                  required
-                />
-                <input
-                  className="hd-input"
-                  placeholder="Nama Produk"
-                  value={newProduct.name}
-                  onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })}
-                  required
-                />
-                <select
-                  className="hd-input"
-                  value={newProduct.activationMode}
-                  onChange={(e) => setNewProduct({ ...newProduct, activationMode: e.target.value })}
-                >
-                  <option value="ADMIN_ASSISTED">ADMIN_ASSISTED (Undangan Resmi via Admin)</option>
-                  <option value="SELF_SERVICE">SELF_SERVICE (Direct Claim — Kode/Tautan Penukaran Resmi)</option>
-                </select>
-                <textarea
-                  className="hd-input min-h-20"
-                  placeholder="Panduan aktivasi resmi untuk pelanggan"
-                  value={newProduct.activationInstructions}
-                  onChange={(e) =>
-                    setNewProduct({ ...newProduct, activationInstructions: e.target.value })
-                  }
-                  required
-                />
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="text-[11px] text-[var(--text-secondary)]">Garansi (Hari)</label>
-                    <input
-                      type="number"
-                      className="hd-input"
-                      value={newProduct.warrantyDays}
-                      onChange={(e) =>
-                        setNewProduct({ ...newProduct, warrantyDays: Number(e.target.value) })
-                      }
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] text-[var(--text-secondary)]">Max Slot</label>
-                    <input
-                      type="number"
-                      className="hd-input"
-                      value={newProduct.maxSlotsPerToken}
-                      onChange={(e) =>
-                        setNewProduct({ ...newProduct, maxSlotsPerToken: Number(e.target.value) })
-                      }
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] text-[var(--text-secondary)]">Min Stok</label>
-                    <input
-                      type="number"
-                      className="hd-input"
-                      value={newProduct.lowStockThreshold}
-                      onChange={(e) =>
-                        setNewProduct({ ...newProduct, lowStockThreshold: Number(e.target.value) })
-                      }
-                    />
-                  </div>
+                <h2 className="text-sm font-bold">Tambah Produk</h2>
+                <div className="space-y-1">
+                  <label htmlFor="product-name" className="text-xs font-semibold">Nama Produk</label>
+                  <input
+                    id="product-name"
+                    className="hd-input"
+                    value={newProduct.name}
+                    onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })}
+                    minLength={3}
+                    maxLength={160}
+                    required
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="product-duration" className="text-xs font-semibold">Durasi (hari)</label>
+                  <input
+                    id="product-duration"
+                    type="number"
+                    min={1}
+                    step={1}
+                    className="hd-input"
+                    value={newProduct.durationDays}
+                    onChange={(e) => setNewProduct({ ...newProduct, durationDays: e.target.value })}
+                    required
+                  />
                 </div>
                 <button type="submit" className="hd-btn-primary w-full">
                   Simpan Produk
@@ -694,7 +777,63 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
               </form>
 
               <div className="lg:col-span-2 hd-card p-5 overflow-x-auto">
-                <h2 className="text-sm font-bold mb-3">Daftar Produk Aktif</h2>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold">{showArchivedProducts ? "Produk Diarsipkan" : "Daftar Produk Aktif"}</h2>
+                  <button type="button" className="hd-btn-secondary" onClick={() => {
+                    setProductGuide(null);
+                    setProductNameDraft(null);
+                    setShowArchivedProducts(!showArchivedProducts);
+                  }} disabled={savingProductGuide || !!changingProductId}>
+                    {showArchivedProducts ? "Lihat Produk Aktif" : "Lihat Arsip"}
+                  </button>
+                </div>
+                {productNameDraft && (
+                  <form onSubmit={handleRenameProduct} className="mb-4 space-y-3 rounded-lg border border-[var(--border-subtle)] p-3">
+                    <label htmlFor="rename-product" className="block text-sm font-semibold">Nama Produk Baru</label>
+                    <input
+                      id="rename-product"
+                      className="hd-input"
+                      value={productNameDraft.name}
+                      onChange={(event) => setProductNameDraft({ ...productNameDraft, name: event.target.value })}
+                      minLength={3}
+                      maxLength={160}
+                      required
+                      disabled={!!changingProductId}
+                    />
+                    <div className="flex gap-2">
+                      <button type="submit" className="hd-btn-primary" disabled={!!changingProductId}>Simpan Nama</button>
+                      <button type="button" className="hd-btn-secondary" disabled={!!changingProductId}
+                        onClick={() => setProductNameDraft(null)}>Batal</button>
+                    </div>
+                  </form>
+                )}
+                {productGuide && (
+                  <form onSubmit={handleSaveProductGuide} className="mb-4 space-y-3 rounded-lg border border-[var(--border-subtle)] p-3">
+                    <label htmlFor="product-guide" className="block text-sm font-semibold">
+                      Langkah Penggunaan
+                    </label>
+                    <p className="text-xs text-[var(--text-secondary)]">{productGuide.name}</p>
+                    <textarea
+                      id="product-guide"
+                      className="hd-input min-h-28"
+                      rows={5}
+                      value={productGuide.text}
+                      onChange={(event) => setProductGuide({ ...productGuide, text: event.target.value })}
+                      minLength={10}
+                      maxLength={4000}
+                      required
+                      disabled={savingProductGuide}
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      <button type="submit" className="hd-btn-primary" disabled={savingProductGuide}>
+                        {savingProductGuide ? "Menyimpan…" : "Simpan Panduan"}
+                      </button>
+                      <button type="button" className="hd-btn-secondary" disabled={savingProductGuide} onClick={() => setProductGuide(null)}>
+                        Batal
+                      </button>
+                    </div>
+                  </form>
+                )}
                 <table className="w-full text-xs text-left">
                   <thead className="border-b border-[var(--border-subtle)] text-[var(--text-secondary)]">
                     <tr>
@@ -706,13 +845,61 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
                     </tr>
                   </thead>
                   <tbody>
-                    {products.map((p) => (
+                    {products.filter((p) => p.isActive === !showArchivedProducts).map((p) => (
                       <tr key={p.id} className="border-b border-[var(--border-subtle)] last:border-0">
                         <td className="py-2.5 pr-3">
                           <div className="font-semibold">{p.name}</div>
+                          {p.description && (
+                            <div className="line-clamp-2 text-[11px] text-[var(--text-secondary)]">{p.description}</div>
+                          )}
                           <div className="font-mono text-[11px] text-[var(--text-secondary)]">
                             {p.code} • Garansi {p.warrantyDays} hari
                           </div>
+                          {initialAdmin.permissions.includes("products:write") && (
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              {p.isActive && (
+                                <button
+                                  type="button"
+                                  className="hd-btn-secondary"
+                                  disabled={savingProductGuide || !!changingProductId}
+                                  onClick={() => {
+                                    setProductNameDraft(null);
+                                    setProductGuide({ id: p.id, name: p.name, text: p.activationInstructions });
+                                  }}
+                                >
+                                  Edit Panduan
+                                </button>
+                              )}
+                              <button type="button" className="hd-btn-secondary"
+                                disabled={!!changingProductId || savingProductGuide}
+                                onClick={() => {
+                                  setProductGuide(null);
+                                  setProductNameDraft({ id: p.id, name: p.name });
+                                }}>
+                                Edit Nama
+                              </button>
+                              {p.canDelete && (
+                                <button type="button" className="hd-btn-secondary !text-rose-400"
+                                  disabled={!!changingProductId || savingProductGuide}
+                                  onClick={() => void handleDeleteProduct(p)}>
+                                  Hapus Permanen
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="hd-btn-secondary"
+                                disabled={!!changingProductId || savingProductGuide}
+                                onClick={() => void handleProductArchive(p)}
+                              >
+                                {p.isActive ? "Arsipkan" : "Aktifkan Kembali"}
+                              </button>
+                              {!p.canDelete && (
+                                <p className="w-full text-[11px] text-[var(--text-secondary)]">
+                                  Produk sudah dipakai dan dapat diarsipkan.
+                                </p>
+                              )}
+                            </div>
+                          )}
                         </td>
                         <td className="py-2.5 pr-3">
                           <StatusBadge status={p.activationMode} />
@@ -735,150 +922,113 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
             <div className="space-y-6">
               <div className="grid lg:grid-cols-2 gap-6">
                 <form onSubmit={handleAddManualSlot} className="hd-card p-5 space-y-3">
-                  <h2 className="text-sm font-bold">Input Stok Manual (Hak Akses Individual)</h2>
+                  <h2 className="text-sm font-bold">Tambah Stok Satuan</h2>
                   <select
+                    aria-label="Produk untuk stok satuan"
                     className="hd-input"
                     value={manualSlot.productId}
                     onChange={(e) => setManualSlot({ ...manualSlot, productId: e.target.value })}
                     required
                   >
-                    {products.map((p) => (
+                    <option value="" disabled>Pilih produk</option>
+                    {activeProducts.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name} ({p.code})
                       </option>
                     ))}
                   </select>
-                  <div className="grid sm:grid-cols-2 gap-2.5">
-                    <input
-                      className="hd-input"
-                      placeholder="Referensi Sumber (mis. PO-2026-01)"
-                      value={manualSlot.sourceReference}
-                      onChange={(e) =>
-                        setManualSlot({ ...manualSlot, sourceReference: e.target.value })
-                      }
-                      required
-                    />
-                    <input
-                      type="number"
-                      min={1}
-                      max={500}
-                      className="hd-input"
-                      placeholder="Jumlah Slot Sah (1-500)"
-                      value={manualSlot.slotCount}
-                      onChange={(e) =>
-                        setManualSlot({ ...manualSlot, slotCount: Number(e.target.value) })
-                      }
-                    />
-                  </div>
-                  <input
-                    className="hd-input"
-                    placeholder="Kode / Referensi Hak Akses Unik (mis. SEAT-BATCH-001)"
-                    value={manualSlot.entitlementCode}
-                    onChange={(e) =>
-                      setManualSlot({ ...manualSlot, entitlementCode: e.target.value })
-                    }
-                    required
-                  />
-                  <input
-                    className="hd-input"
-                    placeholder="Payload Aktivasi Resmi (Tautan Undangan / Voucher Resmi)"
-                    value={manualSlot.fulfillmentPayload}
-                    onChange={(e) =>
-                      setManualSlot({ ...manualSlot, fulfillmentPayload: e.target.value })
-                    }
-                    required
-                  />
-                  <div className="grid sm:grid-cols-2 gap-2.5">
-                    <input
-                      type="datetime-local"
-                      className="hd-input"
-                      value={manualSlot.expiresAt}
-                      onChange={(e) => setManualSlot({ ...manualSlot, expiresAt: e.target.value })}
-                    />
-                    <input
-                      className="hd-input"
-                      placeholder="Catatan internal"
-                      value={manualSlot.internalNotes}
-                      onChange={(e) =>
-                        setManualSlot({ ...manualSlot, internalNotes: e.target.value })
-                      }
-                    />
-                  </div>
-                  <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
-                    <input
-                      type="checkbox"
-                      checked={manualSlot.allowDuplicateReference}
-                      onChange={(e) =>
-                        setManualSlot({ ...manualSlot, allowDuplicateReference: e.target.checked })
-                      }
-                    />
-                    <span>Izinkan referensi sama dengan batch sebelumnya (setiap slot tetap ID unik)</span>
-                  </label>
-                  <button type="submit" className="hd-btn-primary w-full">
-                    Tambah Stok Manual
+                  {([
+                    { key: "email", label: "Email Referensi", type: "email" },
+                    { key: "accessCode", label: "Kode Aktivasi Resmi", type: "text" },
+                    { key: "supportLink", label: "Link atau Teks Panduan", type: "text" },
+                    { key: "notes", label: "Keterangan (opsional)", type: "text" },
+                  ] as const).map(({ key, label, type }) => (
+                    <label key={key} className="block text-xs font-semibold">
+                      {label}
+                      <input
+                        className="hd-input mt-1"
+                        type={type}
+                        value={manualSlot[key]}
+                        onChange={(e) => setManualSlot({ ...manualSlot, [key]: e.target.value })}
+                        required={key !== "notes"}
+                      />
+                    </label>
+                  ))}
+                  <button type="submit" disabled={savingSingleSlot} className="hd-btn-primary w-full">
+                    {savingSingleSlot ? "Menyimpan…" : "Simpan Stok"}
                   </button>
                 </form>
 
                 <div className="hd-card p-5 space-y-3">
-                  <h2 className="text-sm font-bold">Bulk Import (Multiline / CSV / TXT) + Preview</h2>
+                  <h2 className="text-sm font-bold">Tambah Stok Massal</h2>
                   <div className="grid sm:grid-cols-2 gap-2.5">
                     <select
                       className="hd-input"
                       value={importForm.productId}
-                      onChange={(e) => setImportForm({ ...importForm, productId: e.target.value })}
+                      onChange={(e) => editImportForm({ ...importForm, productId: e.target.value })}
                     >
-                      {products.map((p) => (
+                      <option value="" disabled>Pilih produk</option>
+                      {activeProducts.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name}
                         </option>
                       ))}
                     </select>
-                    <select
-                      className="hd-input"
-                      value={importForm.format}
-                      onChange={(e) =>
-                        setImportForm({ ...importForm, format: e.target.value as any })
-                      }
-                    >
-                      <option value="MULTILINE">MULTILINE (Otomatis deteksi | terstruktur)</option>
-                      <option value="PIPE_STRUCTURED">TERSTRUKTUR (Email | Kode Aktivasi | Link atau teks panduan | Keterangan)</option>
-                      <option value="CSV">CSV (code,payload,source,expiresAt)</option>
-                      <option value="TXT">TXT (1 baris = 1 hak akses)</option>
-                    </select>
                   </div>
+                  <p className="text-xs text-[var(--text-secondary)]">Tempel daftar stok. Satu baris untuk satu slot.</p>
                   <textarea
+                    aria-label="Daftar stok untuk diimpor"
                     className="hd-input min-h-28 font-mono text-xs"
                     placeholder={"member1@domain.id | INVITE-CODE-001 | https://support.homedigital.id/guide | Paket 1 Bulan\nmember2@domain.id | INVITE-CODE-002 | Buka menu Aktivasi"}
                     value={importForm.rawContent}
-                    onChange={(e) => setImportForm({ ...importForm, rawContent: e.target.value })}
+                    onChange={(e) => editImportForm({ ...importForm, rawContent: e.target.value })}
                   />
-                  <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
-                    <input
-                      type="checkbox"
-                      checked={importForm.allowDuplicateLines}
-                      onChange={(e) =>
-                        setImportForm({ ...importForm, allowDuplicateLines: e.target.checked })
-                      }
-                    />
-                    <span>
-                      Izinkan baris duplikat (setiap baris dihitung 1 slot individual dengan ID unik)
-                    </span>
-                  </label>
+                  <details className="rounded-lg border border-[var(--border-subtle)] px-3 py-2.5">
+                    <summary className="cursor-pointer text-xs font-semibold">Opsi Lanjutan</summary>
+                    <div className="mt-3 space-y-3">
+                      <label className="block text-xs">Format stok</label>
+                        <select
+                          className="hd-input"
+                          value={importForm.format}
+                          onChange={(e) =>
+                            editImportForm({ ...importForm, format: e.target.value as any })
+                          }
+                        >
+                          <option value="MULTILINE">Deteksi otomatis</option>
+                          <option value="PIPE_STRUCTURED">Format 4 kolom (dipisah |)</option>
+                          <option value="CSV">CSV</option>
+                          <option value="TXT">Teks, satu slot per baris</option>
+                        </select>
+                      <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                        <input
+                          type="checkbox"
+                          checked={importForm.allowDuplicateLines}
+                          onChange={(e) =>
+                            editImportForm({ ...importForm, allowDuplicateLines: e.target.checked })
+                          }
+                        />
+                        <span>
+                          Izinkan baris duplikat (setiap baris dihitung 1 slot individual dengan ID unik)
+                        </span>
+                      </label>
+                    </div>
+                  </details>
                   <div className="flex gap-2">
                     <button
                       type="button"
                       onClick={handlePreviewImport}
+                      disabled={committingImport || !importForm.productId}
                       className="hd-btn-secondary flex-1"
                     >
-                      Preview & Validasi
+                      Periksa Stok
                     </button>
                     <button
                       type="button"
-                      disabled={!importPreview || importPreview.summary?.validCount === 0}
+                      disabled={committingImport || !importPreview || importPreview.summary?.validCount === 0}
                       onClick={handleCommitImport}
                       className="hd-btn-primary flex-1"
                     >
-                      Simpan Baris Valid
+                      Simpan Stok Valid
                     </button>
                   </div>
                   {importPreview && (
@@ -909,7 +1059,7 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
 
               <div className="hd-card p-5 space-y-3 overflow-x-auto">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-bold">Daftar Slot Inventaris ({inventory.total})</h2>
+                  <h2 className="text-sm font-bold">Daftar Stok ({inventory.total})</h2>
                   <div className="flex gap-2">
                     <input
                       className="hd-input !w-48"
@@ -969,120 +1119,144 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
           {/* 4. CLAIM TOKEN MANAGEMENT */}
           {activeMenu === "tokens" && (
             <div className="space-y-6">
-              <div className="grid lg:grid-cols-3 gap-6">
-                <form onSubmit={handleGenerateToken} className="hd-card p-5 space-y-3">
-                  <h2 className="text-sm font-bold">Generate Claim Token (Satuan / Massal)</h2>
+              <div className="grid gap-4 xl:grid-cols-2">
+                <form onSubmit={handleGenerateToken} onInvalidCapture={(event) => {
+                  const details = (event.target as HTMLElement).closest("details");
+                  if (details) details.open = true;
+                }} className="hd-card p-5 space-y-3">
+                  <h2 className="text-sm font-bold">Buat Token Klaim</h2>
                   <select
                     className="hd-input"
+                    aria-label="Produk untuk token"
                     value={tokenForm.productId}
                     onChange={(e) => setTokenForm({ ...tokenForm, productId: e.target.value })}
                     required
                   >
-                    {products.map((p) => (
+                    <option value="" disabled>Pilih produk</option>
+                    {activeProducts.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name} (Stok: {p.stockStats?.available ?? 0})
                       </option>
                     ))}
                   </select>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div>
-                      <label className="text-[11px] text-[var(--text-secondary)]">Jml Token</label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={50}
-                        className="hd-input"
-                        value={tokenForm.quantity}
-                        onChange={(e) =>
-                          setTokenForm({ ...tokenForm, quantity: Number(e.target.value) })
-                        }
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] text-[var(--text-secondary)]">Slot/Token</label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={20}
-                        className="hd-input"
-                        value={tokenForm.slotCount}
-                        onChange={(e) =>
-                          setTokenForm({ ...tokenForm, slotCount: Number(e.target.value) })
-                        }
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] text-[var(--text-secondary)]">TTL (Jam)</label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={720}
-                        className="hd-input"
-                        value={tokenForm.ttlHours}
-                        onChange={(e) =>
-                          setTokenForm({ ...tokenForm, ttlHours: Number(e.target.value) })
-                        }
-                      />
-                    </div>
-                  </div>
+                  <label htmlFor="payment-reference" className="block text-xs font-semibold">Nomor Order atau ID Pembayaran (Opsional)</label>
                   <input
                     className="hd-input"
-                    placeholder="Ref Pembayaran Terverifikasi (Wajib)"
+                    id="payment-reference"
+                    placeholder="Contoh INV-2026-001 atau 081234567890"
+                    maxLength={160}
                     value={tokenForm.verifiedPaymentRef}
                     onChange={(e) =>
                       setTokenForm({ ...tokenForm, verifiedPaymentRef: e.target.value })
                     }
-                    required
                   />
-                  <input
-                    className="hd-input"
-                    placeholder="Referensi Pelanggan (Opsional)"
-                    value={tokenForm.customerReference}
-                    onChange={(e) =>
-                      setTokenForm({ ...tokenForm, customerReference: e.target.value })
-                    }
-                  />
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    {tokenForm.quantity || 1} token · {tokenForm.slotCount || 1} slot per token · berlaku {tokenForm.ttlHours || 24} jam
+                  </p>
+                  <details className="rounded-lg border border-[var(--border-subtle)] px-3 py-2.5">
+                    <summary className="cursor-pointer text-xs font-semibold">Opsi Lanjutan</summary>
+                    <div className="mt-3 space-y-3">
+                      <div className="grid grid-cols-3 gap-2">
+                        <div>
+                          <label className="text-[11px] text-[var(--text-secondary)]">Jumlah Token</label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={50}
+                            className="hd-input"
+                            aria-label="Jumlah Token"
+                            value={tokenForm.quantity || ""}
+                            onChange={(e) =>
+                              setTokenForm({ ...tokenForm, quantity: Number(e.target.value) })
+                            }
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] text-[var(--text-secondary)]">Slot per Token</label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={20}
+                            className="hd-input"
+                            aria-label="Slot per Token"
+                            value={tokenForm.slotCount || ""}
+                            onChange={(e) =>
+                              setTokenForm({ ...tokenForm, slotCount: Number(e.target.value) })
+                            }
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] text-[var(--text-secondary)]">Berlaku (jam)</label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={720}
+                            className="hd-input"
+                            aria-label="Berlaku (jam)"
+                            value={tokenForm.ttlHours || ""}
+                            onChange={(e) =>
+                              setTokenForm({ ...tokenForm, ttlHours: Number(e.target.value) })
+                            }
+                          />
+                        </div>
+                      </div>
+                      <input
+                        className="hd-input"
+                        placeholder="Referensi Pelanggan (Opsional)"
+                        value={tokenForm.customerReference}
+                        onChange={(e) =>
+                          setTokenForm({ ...tokenForm, customerReference: e.target.value })
+                        }
+                      />
+                    </div>
+                  </details>
                   <button type="submit" className="hd-btn-primary w-full">
-                    Terbitkan Token & Reservasi Stok
+                    Buat Token Klaim
                   </button>
                 </form>
 
-                <div className="lg:col-span-2 hd-card p-5 space-y-3">
+                <div className="hd-card p-5 space-y-3">
                   <h2 className="text-sm font-bold">
-                    Token Baru Diterbitkan (Ditampilkan Sekali Saja)
+                    Tautan Klaim
                   </h2>
                   {generatedTokens.length === 0 ? (
                     <p className="text-xs text-[var(--text-secondary)]">
-                      Token asli hanya ditampilkan sekali saat diterbitkan karena sistem hanya
-                      menyimpan hash SHA-256 di database.
+                      Tautan muncul di sini setelah token dibuat.
                     </p>
                   ) : (
                     <div className="space-y-2.5 max-h-64 overflow-y-auto">
+                      <p className="text-xs text-[var(--text-secondary)]">Salin tautan sebelum memuat ulang atau membuat token berikutnya.</p>
                       {generatedTokens.map((t) => (
                         <div
                           key={t.id}
-                          className="rounded-lg bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] p-3 flex items-center justify-between gap-3 text-xs"
+                          className="rounded-lg bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] p-3 flex flex-wrap items-center justify-between gap-3 text-xs"
                         >
                           <div className="min-w-0">
                             <div className="font-semibold">
-                              {t.productName} ({t.slotCount} slot) • {t.verifiedPaymentRef}
+                              {t.productName} ({t.slotCount} slot){t.verifiedPaymentRef && ` • ${t.verifiedPaymentRef}`}
                             </div>
                             <div className="font-mono text-blue-500 break-all mt-0.5">
                               {t.claimUrl}
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => copyClaimLink(t.id, t.claimUrl)}
-                            className="hd-btn-secondary shrink-0 inline-flex items-center gap-1"
-                          >
-                            {copiedId === t.id ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-500" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
+                          <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+                            {t.rawToken && (
+                              <button
+                                type="button"
+                                onClick={() => copyClaimLink(`${t.id}-code`, t.rawToken)}
+                                className="hd-btn-secondary"
+                              >
+                                {copiedId === `${t.id}-code` ? "Kode Disalin" : "Salin Kode"}
+                              </button>
                             )}
-                            Salin
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => copyClaimLink(t.id, t.claimUrl)}
+                              className="hd-btn-secondary"
+                            >
+                              {copiedId === t.id ? "Tautan Disalin" : "Salin Tautan"}
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -1092,7 +1266,7 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
 
               <div className="hd-card p-5 space-y-3 overflow-x-auto">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-bold">Daftar Claim Token ({tokens.total})</h2>
+                  <h2 className="text-sm font-bold">Daftar Token ({tokens.total})</h2>
                   <div className="flex gap-2">
                     <input
                       className="hd-input !w-48"
@@ -1134,7 +1308,7 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
                       <tr key={t.id} className="border-b border-[var(--border-subtle)] last:border-0">
                         <td className="py-2 pr-3 font-mono">{t.tokenPrefix}...</td>
                         <td className="py-2 pr-3">{t.product?.name}</td>
-                        <td className="py-2 pr-3">{t.verifiedPaymentRef}</td>
+                        <td className="py-2 pr-3">{t.verifiedPaymentRef || "—"}</td>
                         <td className="py-2 pr-3">{t.slotCount}</td>
                         <td className="py-2 pr-3">
                           <StatusBadge status={t.status} />

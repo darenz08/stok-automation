@@ -11,3 +11,12 @@ backups
 pgdata
 test-results
 playwright-report
+**/next-env.d.ts
+**/*.sql.gz*
+**/*.dump
+**/*.pgdump
+**/*.backup
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx

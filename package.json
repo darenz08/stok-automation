@@ -2,7 +2,7 @@
   "name": "home-digital-chatgpt-claim-center",
   "version": "1.0.0",
   "private": true,
-  "description": "HOME DIGITAL — ChatGPT Claim Center (Production-oriented digital entitlement inventory & claim system)",
+  "description": "HOME DIGITAL — Portal Klaim Produk Digital (Production-oriented digital entitlement inventory & claim system)",
   "workspaces": [
     "apps/*",
     "packages/*"

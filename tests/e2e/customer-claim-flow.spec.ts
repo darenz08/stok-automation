@@ -102,9 +102,10 @@ test.describe("Customer Landing & Claim Flow (Legacy + Structured Pipe Formats)"
     await expect(page1.getByText("Token klaim tidak ditemukan")).toBeVisible();
 
     // 3. Customer pastes RAW TOKEN for LEGACY stock -> clicks Lanjutkan -> Klaim Sekarang
-    await page1.fill("#claim-token-input", legTok.rawToken);
+    const easyCode = legTok.rawToken.toLowerCase().replaceAll("-", "");
+    await page1.fill("#claim-token-input", easyCode);
     await page1.click('button[type="submit"]');
-    await expect(page1).toHaveURL(new RegExp(`/claim/${legTok.rawToken}$`));
+    await expect(page1).toHaveURL(new RegExp(`/claim/${easyCode}$`));
     await expect(page1.getByText("Token Aktif & Stok Direservasi")).toBeVisible();
 
     await page1.getByRole("button", { name: "Klaim Sekarang" }).click();
@@ -169,6 +170,25 @@ test.describe("Customer Landing & Claim Flow (Legacy + Structured Pipe Formats)"
     // Claims generate notifications for the website.
     const notifRes = await notifications();
     expect(notifRes.total).toBeGreaterThan(initialNotifications);
+
+    const additionalStock = await adminCtx.request.post("/api/admin/inventory/import", {
+      headers: { "x-csrf-token": csrfToken },
+      data: {
+        productId: product.id,
+        format: "TXT",
+        rawContent: `BULK-OPTIONAL-1-${RUN_ID}\nBULK-OPTIONAL-2-${RUN_ID}`,
+        commit: true,
+      },
+    });
+    expect(additionalStock.status()).toBe(201);
+    const bulk = await adminCtx.request.post("/api/admin/tokens", {
+      headers: { "x-csrf-token": csrfToken },
+      data: { productId: product.id, slotCount: 1, quantity: 2, ttlHours: 24 },
+    });
+    expect(bulk.status()).toBe(201);
+    const bulkTokens = (await bulk.json()).tokens;
+    expect(bulkTokens.map((token: { verifiedPaymentRef: string }) => token.verifiedPaymentRef))
+      .toEqual(["", ""]);
 
     await custCtx2.close();
     await adminCtx.close();

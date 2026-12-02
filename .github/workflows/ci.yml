@@ -1,10 +1,10 @@
-name: CI — HOME DIGITAL ChatGPT Claim Center
+name: CI — HOME DIGITAL
 
 on:
   push:
-    branches: [main, staging]
+    branches: [main, master, staging]
   pull_request:
-    branches: [main, staging]
+    branches: [main, master, staging]
 
 jobs:
   verify:
@@ -47,7 +47,7 @@ jobs:
           npm run security:scan
           npm audit --audit-level=high
 
-      - name: Generate Prisma client & push schema
+      - name: Generate Prisma client and apply migrations
         run: |
           npm run db:generate
           npm run db:migrate:deploy
@@ -55,6 +55,9 @@ jobs:
 
       - name: Typecheck all workspaces
         run: npm run typecheck
+
+      - name: Lint website
+        run: npm run lint
 
       - name: Run unit & integration tests (Vitest)
         run: npm test

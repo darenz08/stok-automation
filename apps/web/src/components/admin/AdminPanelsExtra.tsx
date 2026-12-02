@@ -56,7 +56,7 @@ export function WarrantyPanel({ apiFetch, showToast }: { apiFetch: ApiFetchFn; s
     <div className="space-y-6">
       <div className="grid lg:grid-cols-3 gap-6">
         <form onSubmit={handleIssue} className="hd-card p-5 space-y-3">
-          <h2 className="text-sm font-bold">Proses Garansi & Penggantian Akses</h2>
+          <h2 className="text-sm font-bold">Ajukan Penggantian</h2>
           <select
             className="hd-input"
             value={form.originalClaimId}
@@ -83,7 +83,7 @@ export function WarrantyPanel({ apiFetch, showToast }: { apiFetch: ApiFetchFn; s
           </select>
           <textarea
             className="hd-input min-h-20"
-            placeholder="Alasan penggantian garansi (wajib dicatat di audit log)"
+            placeholder="Alasan penggantian (wajib)"
             value={form.reason}
             onChange={(e) => setForm({ ...form, reason: e.target.value })}
             required
@@ -160,6 +160,7 @@ export function AdminsPanel({
 }) {
   const [data, setData] = useState<any>({ admins: [], roles: [] });
   const [newAdmin, setNewAdmin] = useState({
+    username: "",
     email: "",
     name: "",
     password: "",
@@ -194,7 +195,7 @@ export function AdminsPanel({
                 body: JSON.stringify(newAdmin),
               });
               showToast("success", "Administrator baru berhasil dibuat.");
-              setNewAdmin({ email: "", name: "", password: "", roleCode: "OPERATIONS_ADMIN" });
+              setNewAdmin({ email: "", username: "", name: "", password: "", roleCode: "OPERATIONS_ADMIN" });
               await load();
             } catch (err) {
               showToast("error", err instanceof Error ? err.message : "Gagal membuat admin.");
@@ -202,7 +203,7 @@ export function AdminsPanel({
           }}
           className="hd-card p-5 space-y-3"
         >
-          <h2 className="text-sm font-bold">Tambah Administrator</h2>
+          <h2 className="text-sm font-bold">Tambah Admin</h2>
           <input
             className="hd-input"
             placeholder="Nama Lengkap"
@@ -217,6 +218,14 @@ export function AdminsPanel({
             value={newAdmin.email}
             onChange={(e) => setNewAdmin({ ...newAdmin, email: e.target.value })}
             required
+          />
+          <input
+            className="hd-input"
+            aria-label="Username admin (opsional)"
+            placeholder="Username (opsional)"
+            maxLength={32}
+            value={newAdmin.username}
+            onChange={(e) => setNewAdmin({ ...newAdmin, username: e.target.value })}
           />
           <input
             type="password"
@@ -244,7 +253,7 @@ export function AdminsPanel({
 
 
         <div className="hd-card p-5 space-y-3">
-          <h2 className="text-sm font-bold">Keamanan 2FA (TOTP Authenticator)</h2>
+          <h2 className="text-sm font-bold">Verifikasi Dua Langkah (2FA)</h2>
           <p className="text-xs text-[var(--text-secondary)]">
             Status akun Anda ({currentAdmin.email}):{" "}
             <strong>{currentAdmin.totpEnabled ? "AKTIF" : "BELUM AKTIF"}</strong>
@@ -295,7 +304,7 @@ export function AdminsPanel({
       </div>
 
       <div className="hd-card p-5 overflow-x-auto">
-        <h2 className="text-sm font-bold mb-3">Daftar Administrator</h2>
+        <h2 className="text-sm font-bold mb-3">Daftar Admin</h2>
         <table className="w-full text-xs text-left">
           <thead className="border-b border-[var(--border-subtle)] text-[var(--text-secondary)]">
             <tr>
@@ -312,6 +321,7 @@ export function AdminsPanel({
                 <td className="py-2 pr-3">
                   <div className="font-semibold">{a.name}</div>
                   <div className="text-[var(--text-secondary)]">{a.email}</div>
+                  {a.username && <div className="text-[var(--text-secondary)]">@{a.username}</div>}
                 </td>
                 <td className="py-2 pr-3">{a.role?.code}</td>
                 <td className="py-2 pr-3">{a.totpEnabled ? "Aktif" : "Nonaktif"}</td>
@@ -350,7 +360,7 @@ export function NotificationsPanel({ apiFetch, showToast }: { apiFetch: ApiFetch
 
   return (
     <div className="hd-card p-5 overflow-x-auto">
-      <h2 className="text-sm font-bold mb-3">Notification Center</h2>
+      <h2 className="text-sm font-bold mb-3">Notifikasi Terbaru</h2>
       <table className="w-full text-xs text-left">
         <thead className="border-b border-[var(--border-subtle)] text-[var(--text-secondary)]">
           <tr>
@@ -394,7 +404,7 @@ export function AuditLogsPanel({ apiFetch, showToast }: { apiFetch: ApiFetchFn; 
   return (
     <div className="hd-card p-5 space-y-3 overflow-x-auto">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-bold">Audit Logs</h2>
+        <h2 className="text-sm font-bold">Riwayat Aktivitas</h2>
         <div className="flex gap-2">
           <input
             className="hd-input !w-52"
@@ -501,7 +511,7 @@ export function SettingsPanel({ apiFetch, showToast }: { apiFetch: ApiFetchFn; s
 
   return (
     <form onSubmit={handleSave} className="hd-card p-5 space-y-4 max-w-2xl">
-      <h2 className="text-sm font-bold">System Settings</h2>
+      <h2 className="text-sm font-bold">Pengaturan Sistem</h2>
       {settings.map((s, idx) => (
         <div key={s.key} className="space-y-1">
           <label className="block text-xs font-semibold font-mono">{s.key}</label>

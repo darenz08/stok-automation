@@ -25,7 +25,7 @@ export async function verifyPassword(hash: string, password: string): Promise<bo
 }
 
 // ============================================================================
-// 2. Cryptographically Secure Tokens (256-bit entropy >= 128-bit requirement)
+// 2. Cryptographically Secure Tokens
 // ============================================================================
 
 export interface GeneratedToken {
@@ -34,12 +34,23 @@ export interface GeneratedToken {
   tokenPrefix: string;
 }
 
+// Crockford Base32 excludes I, L, O and U. Each symbol contributes five bits.
+const CLAIM_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+const CLAIM_CODE_PATTERN = /^HD[0-9A-HJKMNP-TV-Z]{28}$/;
+
+export function normalizeClaimToken(input: string): string {
+  const trimmed = input.trim();
+  const compact = trimmed.toUpperCase().replace(/[\s-]/g, "");
+  if (!CLAIM_CODE_PATTERN.test(compact)) return trimmed;
+  return `HD-${compact.slice(2).match(/.{4}/g)!.join("-")}`;
+}
+
 export function generateClaimToken(): GeneratedToken {
-  // 32 random bytes = 256 bits of cryptographic entropy
-  const randomPart = crypto.randomBytes(32).toString("base64url");
-  const rawToken = `hd_clm_${randomPart}`;
+  const randomPart = Array.from(crypto.randomBytes(28), (byte) => CLAIM_ALPHABET[byte & 31]).join("");
+  const rawToken = normalizeClaimToken(`HD${randomPart}`);
   const tokenHash = sha256Hex(rawToken);
-  const tokenPrefix = rawToken.slice(0, 14);
+  // The list and CSV expose at most two random symbols, leaving 130 bits secret.
+  const tokenPrefix = rawToken.slice(0, 5);
   return { rawToken, tokenHash, tokenPrefix };
 }
 

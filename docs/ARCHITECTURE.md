@@ -59,7 +59,7 @@
 
 #### ClaimToken Status
 `ACTIVE` -> `CLAIMED` | `EXPIRED` | `REVOKED`
-- Minimum 128-bit (we use 256-bit / 32-byte) CSPRNG raw token.
+- Claim codes contain 28 Crockford Base32 symbols from a CSPRNG (140 bits, with 130 still secret after the display prefix). Legacy claims use 256-bit tokens.
 - Only `SHA-256(rawToken)` is stored in `ClaimToken.tokenHash` + a non-sensitive short `tokenPrefix` for search/display.
 - Plaintext token is returned **once** at creation time and never stored or logged.
 
