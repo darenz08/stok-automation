@@ -122,15 +122,15 @@ test.describe("HOME DIGITAL — Full Production-Grade E2E Verification", () => {
     await expect(singleStock.locator("input")).toHaveCount(4);
     for (const slot of [1, 2]) {
       await singleStock.getByLabel("Email Referensi").fill(`voucher-${slot}-${RUN_ID.toLowerCase()}@example.org`);
-      await singleStock.getByLabel("Kode Aktivasi Resmi").fill(`E2E-MAN-CODE-${slot}-${RUN_ID}`);
-      await singleStock.getByLabel("Link atau Teks Panduan").fill(
+      await singleStock.getByLabel("Sandi Aktivasi").fill(`E2E-MAN-CODE-${slot}-${RUN_ID}`);
+      await singleStock.getByLabel("Link Buat Kode").fill(
         `https://official.example/redeem/E2E-MAN-${slot}-${RUN_ID}`
       );
       if (slot === 1) {
         await singleStock.getByLabel("Keterangan (opsional)").fill("Gunakan sebelum masa aktivasi berakhir.");
       }
       await singleStock.getByRole("button", { name: "Simpan Stok", exact: true }).click();
-      await expect(singleStock.getByLabel("Kode Aktivasi Resmi")).toBeEmpty();
+      await expect(singleStock.getByLabel("Sandi Aktivasi")).toBeEmpty();
     }
 
     // Bulk import 5, 10, and 100 slots via UI preview & commit
@@ -417,6 +417,54 @@ test.describe("HOME DIGITAL — Full Production-Grade E2E Verification", () => {
 
     await customerContext.close();
     await adminContext.close();
+  });
+
+  test("Admin can confirm permanent deletion of unused stock from the stock list", async ({ page, request }) => {
+    const login = await page.request.post("/api/auth/login", {
+      data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
+    });
+    expect(login.ok()).toBe(true);
+    const { csrfToken } = await login.json();
+    const headers = { "x-csrf-token": csrfToken };
+    const productResponse = await page.request.post("/api/admin/products", {
+      headers,
+      data: { name: `E2E Stock Delete ${RUN_ID}`, durationDays: 14 },
+    });
+    expect(productResponse.ok()).toBe(true);
+    const { item: product } = await productResponse.json();
+    const stockResponse = await page.request.post("/api/admin/inventory", {
+      headers,
+      data: {
+        productId: product.id,
+        sourceReference: "E2E-STOCK-DELETE",
+        entitlementCode: `E2E-DELETE-${RUN_ID}`,
+        fulfillmentPayload: "https://official.example/redeem",
+        slotCount: 1,
+      },
+    });
+    expect(stockResponse.ok()).toBe(true);
+    const { items: [slot] } = await (await page.request.get(
+      `/api/admin/inventory?productId=${product.id}`
+    )).json();
+    const slotUrl = `/api/admin/inventory/${slot.id}`;
+    expect((await request.delete(slotUrl)).status()).toBe(401);
+    expect((await page.request.delete(slotUrl)).status()).toBe(403);
+
+    await page.goto("/admin");
+    await page.getByRole("button", { name: "Stok", exact: true }).click();
+    const row = page.getByRole("row").filter({ hasText: slot.slotCode });
+    const deleteButton = row.getByRole("button", { name: "Hapus Stok" });
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await deleteButton.click();
+    await expect(row).toBeVisible();
+    page.once("dialog", async (dialog) => {
+      expect(dialog.message()).toContain(slot.slotCode);
+      await dialog.accept();
+    });
+    await deleteButton.click();
+    await expect(row).toHaveCount(0);
+    await expect(page.getByText("Stok dihapus permanen.")).toBeVisible();
+    expect((await page.request.delete(slotUrl, { headers })).status()).toBe(404);
   });
 
   test("3. Dedicated admin 2FA TOTP enrollment and enforced 2FA login", async ({ browser }) => {

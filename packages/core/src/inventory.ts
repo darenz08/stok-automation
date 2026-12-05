@@ -135,11 +135,11 @@ export async function previewInventoryImport(input: {
       if (cleanColumn(cols[4])) internalNotes = cleanColumn(cols[4]);
     } else if (input.format === "PIPE_STRUCTURED") {
       // Strict 3-4 column pipe format:
-      // Email | Kode Aktivasi Resmi | Link atau teks panduan | Keterangan (opsional)
+      // Email | Sandi Aktivasi | Link buat kode | Keterangan (opsional)
       const parts = rawLine.split("|").map((p) => cleanColumn(p));
       if (parts.length < 3 || parts.length > 4) {
         errors.push(
-          `Baris ${lineNumber}: Format kolom salah (${parts.length} kolom). Gunakan: Email | Kode Aktivasi Resmi | Link atau teks panduan | Keterangan (opsional).`
+          `Baris ${lineNumber}: Format kolom salah (${parts.length} kolom). Gunakan: Email | Sandi Aktivasi | Link buat kode | Keterangan (opsional).`
         );
       }
       const email = parts[0] ?? "";
@@ -151,15 +151,15 @@ export async function previewInventoryImport(input: {
         errors.push(`Baris ${lineNumber}: Kolom 1 harus berupa alamat email referensi yang valid.`);
       }
       if (accessCode.length < 3) {
-        errors.push(`Baris ${lineNumber}: Kolom 2 (kode/referensi aktivasi) minimal 3 karakter.`);
+        errors.push(`Baris ${lineNumber}: Kolom 2 (sandi aktivasi) minimal 3 karakter.`);
       }
       if (supportLink.length < 3) {
-        errors.push(`Baris ${lineNumber}: Kolom 3 (link atau teks panduan) minimal 3 karakter.`);
+        errors.push(`Baris ${lineNumber}: Kolom 3 (link buat kode) minimal 3 karakter.`);
       }
       // Reject raw 6-digit OTP or Base32 TOTP secret in column 3
       if (/^\d{6}$/.test(supportLink) || /^[A-Z2-7]{16,32}$/.test(supportLink)) {
         errors.push(
-          `Baris ${lineNumber}: Kolom 3 terdeteksi seperti kode OTP/secret 2FA. Penyimpanan kode 2FA akun ChatGPT bersama tidak diizinkan; gunakan support link / panduan resmi.`
+          `Baris ${lineNumber}: Kolom 3 terdeteksi seperti kode OTP/secret 2FA. Penyimpanan kode 2FA akun ChatGPT bersama tidak diizinkan; gunakan kolom link buat kode untuk tautan panduan resmi.`
         );
       }
 
@@ -188,14 +188,14 @@ export async function previewInventoryImport(input: {
         const notes = parts[3] ?? "";
 
         if (accessCode.length < 3) {
-          errors.push(`Baris ${lineNumber}: Kolom 2 (kode/referensi aktivasi) minimal 3 karakter.`);
+          errors.push(`Baris ${lineNumber}: Kolom 2 (sandi aktivasi) minimal 3 karakter.`);
         }
         if (supportLink.length < 3) {
-          errors.push(`Baris ${lineNumber}: Kolom 3 (link atau teks panduan) minimal 3 karakter.`);
+          errors.push(`Baris ${lineNumber}: Kolom 3 (link buat kode) minimal 3 karakter.`);
         }
         if (/^\d{6}$/.test(supportLink) || /^[A-Z2-7]{16,32}$/.test(supportLink)) {
           errors.push(
-            `Baris ${lineNumber}: Kolom 3 terdeteksi seperti kode OTP/secret 2FA. Penyimpanan kode 2FA akun ChatGPT bersama tidak diizinkan; gunakan support link / panduan resmi.`
+            `Baris ${lineNumber}: Kolom 3 terdeteksi seperti kode OTP/secret 2FA. Penyimpanan kode 2FA akun ChatGPT bersama tidak diizinkan; gunakan kolom link buat kode untuk tautan panduan resmi.`
           );
         }
 
@@ -608,6 +608,55 @@ export async function bulkUpdateInventorySlots(
   return { updatedCount: allowedIds.length, skippedCount: slots.length - allowedIds.length };
 }
 
+const inventoryHistoryCount = { select: { reservations: true, claimSlots: true } } as const;
+
+function canDeleteInventorySlot(slot: {
+  status: InventorySlotStatus;
+  claimedAt: Date | null;
+  _count: { reservations: number; claimSlots: number };
+}) {
+  return slot.status === InventorySlotStatus.AVAILABLE
+    && slot.claimedAt === null
+    && slot._count.reservations === 0
+    && slot._count.claimSlots === 0;
+}
+
+export async function deleteUnusedInventorySlot(slotId: string, actor: { id: string; label: string }) {
+  await prisma.$transaction(async (tx) => {
+    // Token issuance locks the same slot before creating a reservation.
+    await tx.$queryRaw`SELECT id FROM "InventorySlot" WHERE id = ${slotId}::uuid FOR UPDATE`;
+    const slot = await tx.inventorySlot.findUnique({
+      where: { id: slotId },
+      select: {
+        slotCode: true,
+        productId: true,
+        status: true,
+        claimedAt: true,
+        _count: inventoryHistoryCount,
+      },
+    });
+    if (!slot) throw new AppError("SLOT_NOT_FOUND", "Stok tidak ditemukan.", 404);
+    if (!canDeleteInventorySlot(slot)) {
+      throw new AppError(
+        "SLOT_IN_USE",
+        "Hanya stok tersedia tanpa riwayat reservasi atau klaim yang bisa dihapus.",
+        409
+      );
+    }
+
+    await tx.inventorySlot.delete({ where: { id: slotId } });
+    await recordAuditLog({
+      actorType: AuditActorType.ADMIN_WEB,
+      actorId: actor.id,
+      actorLabel: actor.label,
+      action: "INVENTORY_SLOT_DELETED",
+      entityType: "InventorySlot",
+      entityId: slotId,
+      metadata: { slotCode: slot.slotCode, productId: slot.productId },
+    }, tx);
+  });
+}
+
 export async function listInventorySlots(params: {
   page?: number;
   pageSize?: number;
@@ -649,6 +698,7 @@ export async function listInventorySlots(params: {
         disabledReason: true,
         createdAt: true,
         product: { select: { id: true, code: true, name: true } },
+        _count: inventoryHistoryCount,
       },
       orderBy: { [sortField]: params.sortOrder ?? "desc" },
       skip: (page - 1) * pageSize,
@@ -657,5 +707,13 @@ export async function listInventorySlots(params: {
     prisma.inventorySlot.count({ where }),
   ]);
 
-  return { items, total, page, pageSize };
+  return {
+    items: items.map(({ _count, ...slot }) => ({
+      ...slot,
+      canDelete: canDeleteInventorySlot({ ...slot, _count }),
+    })),
+    total,
+    page,
+    pageSize,
+  };
 }

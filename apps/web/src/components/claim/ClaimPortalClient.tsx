@@ -59,8 +59,8 @@ type ClaimItem = NonNullable<LookupResponse["claimDetails"]>["fulfillmentItems"]
 function stockFields(data: NonNullable<ClaimItem["structured"]>) {
   return [
     { key: "email", label: "Email / Referensi", value: data.email },
-    { key: "code", label: "Kode Aktivasi Resmi", value: data.accessCode },
-    { key: "support", label: "Support Link / Panduan", value: data.supportLink },
+    { key: "code", label: "Sandi Aktivasi", value: data.accessCode },
+    { key: "support", label: "Link Buat Kode", value: data.supportLink },
     ...(data.notes
       ? [{ key: "notes", label: "Keterangan", value: data.notes }]
       : []),
@@ -444,7 +444,7 @@ export default function ClaimPortalClient({ rawToken }: { rawToken: string }) {
                                     {field.value}
                                     {href?.startsWith("https://") && (
                                       <a href={href} target="_blank" rel="noopener noreferrer" className="ml-2 text-blue-300 underline">
-                                        Buka Panduan
+                                        Buka Link
                                       </a>
                                     )}
                                   </div>

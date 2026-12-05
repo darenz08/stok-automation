@@ -8,6 +8,8 @@ import {
   logoutAdminSession,
   createProduct,
   addManualInventorySlots,
+  deleteUnusedInventorySlot,
+  listInventorySlots,
   previewInventoryImport,
   commitInventoryImport,
   generateSingleClaimToken,
@@ -97,6 +99,57 @@ describe("HOME DIGITAL — Core Integration & Transaction Safety Suite", () => {
 
     await logoutAdminSession(login.rawSessionToken);
     expect(await validateAdminSession(login.rawSessionToken)).toBeNull();
+  });
+
+  it("Deletes only unused stock and preserves released reservations and audit history", async () => {
+    const product = await createProduct({
+      code: `TEST-DELETE-${TEST_RUN_ID}`,
+      name: "Stock deletion test",
+      activationMode: "SELF_SERVICE",
+      activationInstructions: "Gunakan voucher resmi.",
+      warrantyDays: 30,
+      maxSlotsPerToken: 1,
+      lowStockThreshold: 0,
+      isActive: true,
+    }, adminActor);
+    const { batch, createdSlots } = await addManualInventorySlots({
+      productId: product.id,
+      sourceReference: "STOCK-DELETE-TEST",
+      entitlementCode: `DELETE-CODE-${TEST_RUN_ID}`,
+      fulfillmentPayload: `https://official.example/redeem/DELETE-${TEST_RUN_ID}`,
+      slotCount: 2,
+    }, adminActor);
+    const [unused, used] = createdSlots;
+
+    expect((await listInventorySlots({ productId: product.id })).items.every((slot) => slot.canDelete)).toBe(true);
+    const results = await Promise.allSettled([
+      deleteUnusedInventorySlot(unused.id, adminActor),
+      deleteUnusedInventorySlot(unused.id, adminActor),
+    ]);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(results).toContainEqual(expect.objectContaining({
+      status: "rejected",
+      reason: expect.objectContaining({ code: "SLOT_NOT_FOUND" }),
+    }));
+    expect(await prisma.inventorySlot.findUnique({ where: { id: unused.id } })).toBeNull();
+    expect(await prisma.inventoryBatch.findUnique({ where: { id: batch.id } })).toMatchObject({ totalSlots: 2 });
+    expect(await prisma.auditLog.findMany({
+      where: { entityId: unused.id, action: "INVENTORY_SLOT_DELETED" },
+      select: { metadata: true },
+    })).toEqual([{ metadata: { slotCode: unused.slotCode, productId: product.id } }]);
+
+    const token = await generateSingleClaimToken({
+      productId: product.id,
+      slotCount: 1,
+      ttlHours: 24,
+      verifiedPaymentRef: `PAY-DELETE-${TEST_RUN_ID}`,
+    }, adminActor);
+    await expect(deleteUnusedInventorySlot(used.id, adminActor)).rejects.toMatchObject({ code: "SLOT_IN_USE" });
+    await revokeClaimToken(token.id, "Stock deletion test", adminActor);
+    expect((await listInventorySlots({ productId: product.id })).items).toMatchObject([
+      { id: used.id, status: InventorySlotStatus.AVAILABLE, canDelete: false },
+    ]);
+    await expect(deleteUnusedInventorySlot(used.id, adminActor)).rejects.toMatchObject({ code: "SLOT_IN_USE" });
   });
 
   it("2. Adds manual inventory, previews bulk import with duplicate detection, and commits valid rows", async () => {

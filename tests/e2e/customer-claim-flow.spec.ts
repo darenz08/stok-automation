@@ -137,10 +137,10 @@ test.describe("Customer Landing & Claim Flow (Legacy + Structured Pipe Formats)"
     // Verify ALL 4 separate structured columns & copy buttons render cleanly
     await expect(page2.getByText("Email / Referensi")).toBeVisible();
     await expect(page2.getByText(`seat.${RUN_ID.toLowerCase()}@homedigital.id`)).toBeVisible();
-    await expect(page2.getByText("Kode Aktivasi Resmi")).toBeVisible();
+    await expect(page2.getByText("Sandi Aktivasi")).toBeVisible();
     await expect(page2.getByText(`INVITE-STRUCT-${RUN_ID}`)).toBeVisible();
-    await expect(page2.getByText("Support Link / Panduan")).toBeVisible();
-    await expect(page2.getByRole("link", { name: "Buka Panduan" }))
+    await expect(page2.getByText("Link Buat Kode")).toBeVisible();
+    await expect(page2.getByRole("link", { name: "Buka Link" }))
       .toHaveAttribute("href", "https://support.homedigital.id/guide");
     await expect(page2.getByText("Keterangan")).toBeVisible();
     await expect(page2.getByText("Paket 1 Bulan")).toBeVisible();
@@ -149,8 +149,8 @@ test.describe("Customer Landing & Claim Flow (Legacy + Structured Pipe Formats)"
     await page2.getByRole("button", { name: "Salin Semua Data" }).click();
     await expect.poll(() => page2.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r\n/g, "\n"))).toBe([
       `Email / Referensi: seat.${RUN_ID.toLowerCase()}@homedigital.id`,
-      `Kode Aktivasi Resmi: INVITE-STRUCT-${RUN_ID}`,
-      "Support Link / Panduan: https://support.homedigital.id/guide",
+      `Sandi Aktivasi: INVITE-STRUCT-${RUN_ID}`,
+      "Link Buat Kode: https://support.homedigital.id/guide",
       "Keterangan: Paket 1 Bulan",
     ].join("\n"));
 

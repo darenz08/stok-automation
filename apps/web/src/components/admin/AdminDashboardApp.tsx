@@ -132,6 +132,8 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
   const [showArchivedProducts, setShowArchivedProducts] = useState(false);
   const [changingProductId, setChangingProductId] = useState<string | null>(null);
   const [inventory, setInventory] = useState<any>({ items: [], total: 0 });
+  const [deletingSlotId, setDeletingSlotId] = useState<string | null>(null);
+  const canManageInventory = initialAdmin.permissions.includes("inventory:write");
   const [tokens, setTokens] = useState<any>({ items: [], total: 0 });
   const [claims, setClaims] = useState<any>({ items: [], total: 0 });
   const [reservations, setReservations] = useState<any>({ items: [], total: 0 });
@@ -349,6 +351,25 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
       showToast("error", error instanceof Error ? error.message : "Gagal mengubah status produk.");
     } finally {
       setChangingProductId(null);
+    }
+  }
+
+  async function handleDeleteStock(slot: { id: string; slotCode: string; product?: { name: string } }) {
+    if (deletingSlotId) return;
+    const label = slot.product ? `${slot.product.name} · ${slot.slotCode}` : slot.slotCode;
+    if (!window.confirm(`Hapus permanen stok "${label}"? Tindakan ini tidak bisa dibatalkan.`)) return;
+
+    setDeletingSlotId(slot.id);
+    try {
+      await apiFetch(`/api/admin/inventory/${slot.id}`, { method: "DELETE" });
+      previewRequest.current++;
+      setImportPreview(null);
+      showToast("success", "Stok dihapus permanen.");
+    } catch (error) {
+      showToast("error", error instanceof Error ? error.message : "Gagal menghapus stok.");
+    } finally {
+      await refreshActiveTab();
+      setDeletingSlotId(null);
     }
   }
 
@@ -939,8 +960,8 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
                   </select>
                   {([
                     { key: "email", label: "Email Referensi", type: "email" },
-                    { key: "accessCode", label: "Kode Aktivasi Resmi", type: "text" },
-                    { key: "supportLink", label: "Link atau Teks Panduan", type: "text" },
+                    { key: "accessCode", label: "Sandi Aktivasi", type: "text" },
+                    { key: "supportLink", label: "Link Buat Kode", type: "text" },
                     { key: "notes", label: "Keterangan (opsional)", type: "text" },
                   ] as const).map(({ key, label, type }) => (
                     <label key={key} className="block text-xs font-semibold">
@@ -975,11 +996,13 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
                       ))}
                     </select>
                   </div>
-                  <p className="text-xs text-[var(--text-secondary)]">Tempel daftar stok. Satu baris untuk satu slot.</p>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    Tempel daftar stok. Satu baris untuk satu slot: Email | Sandi Aktivasi | Link Buat Kode | Keterangan (opsional).
+                  </p>
                   <textarea
                     aria-label="Daftar stok untuk diimpor"
                     className="hd-input min-h-28 font-mono text-xs"
-                    placeholder={"member1@domain.id | INVITE-CODE-001 | https://support.homedigital.id/guide | Paket 1 Bulan\nmember2@domain.id | INVITE-CODE-002 | Buka menu Aktivasi"}
+                    placeholder={"member1@domain.id | SANDI-AKTIVASI-001 | https://support.homedigital.id/buat-kode | Paket 1 Bulan"}
                     value={importForm.rawContent}
                     onChange={(e) => editImportForm({ ...importForm, rawContent: e.target.value })}
                   />
@@ -1095,6 +1118,7 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
                       <th className="py-2 pr-3">Status</th>
                       <th className="py-2 pr-3">Kedaluwarsa</th>
                       <th className="py-2">Dibuat</th>
+                      {canManageInventory && <th className="py-2 pl-3">Aksi</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -1108,6 +1132,20 @@ export default function AdminDashboardApp({ initialAdmin }: { initialAdmin: Admi
                         </td>
                         <td className="py-2 pr-3">{formatWib(slot.expiresAt)}</td>
                         <td className="py-2">{formatWib(slot.createdAt)}</td>
+                        {canManageInventory && (
+                          <td className="py-2 pl-3">
+                            {slot.canDelete && (
+                              <button
+                                type="button"
+                                className="hd-btn-secondary !text-rose-400 whitespace-nowrap"
+                                disabled={deletingSlotId !== null}
+                                onClick={() => void handleDeleteStock(slot)}
+                              >
+                                {deletingSlotId === slot.id ? "Menghapus…" : "Hapus Stok"}
+                              </button>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>

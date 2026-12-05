@@ -219,7 +219,7 @@ export function assertAuthorizedFulfillmentPayload(payload: string): void {
   for (const pattern of PROHIBITED_PATTERNS) {
     if (pattern.test(payload)) {
       throw new Error(
-        "Ditolak oleh kebijakan kepatuhan: password bersama, kode/secret 2FA, session cookie, dan OTP akun ChatGPT tidak boleh disimpan atau didistribusikan. Gunakan referensi/kode aktivasi resmi dan tautan dukungan."
+        "Ditolak oleh kebijakan kepatuhan: password bersama, kode/secret 2FA, session cookie, dan OTP akun ChatGPT tidak boleh disimpan atau didistribusikan. Gunakan referensi/sandi aktivasi dan link buat kode yang tersedia."
       );
     }
   }
